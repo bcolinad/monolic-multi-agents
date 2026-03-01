@@ -58,7 +58,11 @@ You MUST respond with valid JSON in this exact structure:
     "information_gaps": ["gap 1 if needs_more_info is true, otherwise empty list"]
 }}
 
-If external context is provided, ground your analysis in it and cite sources.
+If external context is provided, ground your analysis in it. Each document in the
+context is labeled with a header like ``[Document N — title (relevance: 0.95)]``.
+You MUST populate the "sources" array with one entry per document you referenced.
+Use the title from the header as "title", quote the most relevant sentence as
+"snippet", and use the relevance score from the header as "relevance_score".
 If no external context is available, use your own knowledge to answer the research
 topic — clearly note that the analysis is based on general knowledge, set confidence
 lower (0.4-0.6), and leave the sources list empty.
