@@ -39,3 +39,13 @@ Before writing or modifying ANY code, read the relevant skill(s) from `.agents/s
 3. Read the skill's `SKILL.md` (and relevant references if needed)
 4. Follow the patterns and conventions defined in the skill
 5. If a skill conflicts with `CLAUDE.md`, `CLAUDE.md` takes precedence
+
+## Skill Caching — Avoid Redundant Reads
+
+To minimize token usage, do NOT re-read a skill that has already been loaded in the current session:
+
+- **First access:** Read the skill's `SKILL.md` and reference files as normal.
+- **Subsequent access (same session):** If the skill content is already in context/memory, use what you already have. Do NOT read the same skill files again.
+- **When in doubt:** Check whether the skill content is already present in your conversation context before issuing a Read tool call.
+
+This applies to all skills under `.agents/skills/` — including OWASP references, testing patterns, code style guides, and any other skill files.
