@@ -8,8 +8,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.agent.nodes.analyze import analyze
-from src.core.exceptions import BedrockError
+from src.agent.nodes.analyze import MAP_REDUCE_THRESHOLD, analyze
+from src.core.exceptions import LLMProviderError
+
+
+def _make_llm_mock(content: str) -> MagicMock:
+    """Create an LLM mock that works with RunnableLambda wrapping.
+
+    Sets both ``ainvoke`` and ``return_value`` so the mock works whether
+    called via ``llm.ainvoke(...)`` or ``llm(...)`` (RunnableLambda wrapping).
+    """
+    llm = MagicMock()
+    response = MagicMock()
+    response.content = content
+    llm.ainvoke = AsyncMock(return_value=response)
+    llm.return_value = response
+    return llm
 
 
 class TestAnalyzeNode:
@@ -18,24 +32,23 @@ class TestAnalyzeNode:
     @pytest.mark.asyncio
     async def test_successful_analysis(self, sample_agent_state: dict[str, Any]) -> None:
         """Should produce structured analysis from LLM."""
-        llm = MagicMock()
-        response = MagicMock()
-        response.content = json.dumps(
-            {
-                "summary": "Test summary",
-                "key_findings": ["f1"],
-                "temporal_changes": [],
-                "confidence": 0.85,
-                "sources": [],
-                "needs_more_info": False,
-            }
+        llm = _make_llm_mock(
+            json.dumps(
+                {
+                    "summary": "Test summary",
+                    "key_findings": ["f1"],
+                    "temporal_changes": [],
+                    "confidence": 0.85,
+                    "sources": [],
+                    "needs_more_info": False,
+                }
+            )
         )
-        llm.ainvoke = AsyncMock(return_value=response)
 
         sample_agent_state["topic"] = "test topic"
         sample_agent_state["retrieved_context"] = [{"content": "doc1"}]
 
-        with patch("src.agent.nodes.analyze.get_llm", return_value=llm):
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
             result = await analyze(sample_agent_state)
 
         assert result["error"] is None
@@ -45,18 +58,17 @@ class TestAnalyzeNode:
     @pytest.mark.asyncio
     async def test_needs_more_info_flag(self, sample_agent_state: dict[str, Any]) -> None:
         """Should set needs_more_info when LLM indicates it."""
-        llm = MagicMock()
-        response = MagicMock()
-        response.content = json.dumps(
-            {
-                "summary": "Partial",
-                "needs_more_info": True,
-                "confidence": 0.3,
-            }
+        llm = _make_llm_mock(
+            json.dumps(
+                {
+                    "summary": "Partial",
+                    "needs_more_info": True,
+                    "confidence": 0.3,
+                }
+            )
         )
-        llm.ainvoke = AsyncMock(return_value=response)
 
-        with patch("src.agent.nodes.analyze.get_llm", return_value=llm):
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
             result = await analyze(sample_agent_state)
 
         assert result["needs_more_info"] is True
@@ -64,23 +76,137 @@ class TestAnalyzeNode:
     @pytest.mark.asyncio
     async def test_non_json_response(self, sample_agent_state: dict[str, Any]) -> None:
         """Should handle non-JSON LLM response gracefully."""
-        llm = MagicMock()
-        response = MagicMock()
-        response.content = "This is not JSON but a plain text response."
-        llm.ainvoke = AsyncMock(return_value=response)
+        llm = _make_llm_mock("This is not JSON but a plain text response.")
 
-        with patch("src.agent.nodes.analyze.get_llm", return_value=llm):
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
             result = await analyze(sample_agent_state)
 
         assert result["error"] is None
         assert result["needs_more_info"] is False
 
     @pytest.mark.asyncio
-    async def test_llm_failure_raises_bedrock_error(self, sample_agent_state: dict[str, Any]) -> None:
-        """Should raise BedrockError on LLM failure."""
+    async def test_llm_failure_raises_llm_provider_error(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should raise LLMProviderError on LLM failure."""
         llm = MagicMock()
         llm.ainvoke = AsyncMock(side_effect=Exception("timeout"))
+        llm.side_effect = Exception("timeout")
 
-        with patch("src.agent.nodes.analyze.get_llm", return_value=llm):
-            with pytest.raises(BedrockError, match="Analysis LLM call failed"):
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            with pytest.raises(LLMProviderError, match="Analysis LLM call failed"):
                 await analyze(sample_agent_state)
+
+    @pytest.mark.asyncio
+    async def test_fenced_json_response(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should strip markdown fences from LLM JSON response."""
+        inner_json = json.dumps(
+            {
+                "summary": "Fenced summary",
+                "key_findings": ["f1"],
+                "temporal_changes": [],
+                "confidence": 0.9,
+                "sources": [],
+                "needs_more_info": False,
+            }
+        )
+        fenced = f"```json\n{inner_json}\n```"
+        llm = _make_llm_mock(fenced)
+
+        sample_agent_state["topic"] = "test topic"
+
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            result = await analyze(sample_agent_state)
+
+        assert result["error"] is None
+        parsed = json.loads(result["analysis"])
+        assert parsed["summary"] == "Fenced summary"
+
+    @pytest.mark.asyncio
+    async def test_feedback_populated_when_needs_more_info(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should populate analysis_feedback when needs_more_info is True."""
+        llm = _make_llm_mock(
+            json.dumps(
+                {
+                    "summary": "Incomplete",
+                    "needs_more_info": True,
+                    "confidence": 0.3,
+                    "reasoning": "Not enough data on competitors",
+                    "information_gaps": ["competitor analysis", "market size data"],
+                }
+            )
+        )
+
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            result = await analyze(sample_agent_state)
+
+        assert result["needs_more_info"] is True
+        assert "Not enough data on competitors" in result["analysis_feedback"]
+        assert "competitor analysis" in result["analysis_feedback"]
+        assert "market size data" in result["analysis_feedback"]
+
+    @pytest.mark.asyncio
+    async def test_no_feedback_when_analysis_complete(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should return empty analysis_feedback when needs_more_info is False."""
+        llm = _make_llm_mock(
+            json.dumps(
+                {
+                    "summary": "Complete",
+                    "needs_more_info": False,
+                    "confidence": 0.9,
+                }
+            )
+        )
+
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            result = await analyze(sample_agent_state)
+
+        assert result["analysis_feedback"] == ""
+
+    @pytest.mark.asyncio
+    async def test_single_pass_below_threshold(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should use single-pass analysis when docs <= MAP_REDUCE_THRESHOLD."""
+        llm = _make_llm_mock(
+            json.dumps({"summary": "Direct", "needs_more_info": False, "confidence": 0.8})
+        )
+
+        # Below threshold — no map phase
+        sample_agent_state["retrieved_context"] = [{"content": f"doc{i}"} for i in range(MAP_REDUCE_THRESHOLD)]
+        sample_agent_state["topic"] = "test"
+
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            with patch("src.agent.nodes.analyze._map_chunk") as mock_map:
+                result = await analyze(sample_agent_state)
+
+        assert result["error"] is None
+        # Map phase should not have been called
+        mock_map.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_map_reduce_above_threshold(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should use map-reduce when docs > MAP_REDUCE_THRESHOLD."""
+        analysis_json = json.dumps(
+            {"summary": "Map-reduced", "needs_more_info": False, "confidence": 0.85}
+        )
+        map_result = {
+            "chunk_summary": "chunk summary",
+            "key_facts": ["f1"],
+            "entities_mentioned": [],
+            "temporal_data": [],
+        }
+
+        llm = _make_llm_mock(analysis_json)
+
+        num_docs = MAP_REDUCE_THRESHOLD + 2
+        sample_agent_state["retrieved_context"] = [{"content": f"doc{i}"} for i in range(num_docs)]
+        sample_agent_state["topic"] = "test"
+
+        mock_map = AsyncMock(return_value=map_result)
+        with patch("src.agent.nodes.analyze.get_llm_for_provider", return_value=llm):
+            with patch("src.agent.nodes.analyze._map_chunk", mock_map):
+                result = await analyze(sample_agent_state)
+
+        assert result["error"] is None
+        # Map should have been called once per document
+        assert mock_map.call_count == num_docs
+        # Result should contain the reduce output
+        parsed = json.loads(result["analysis"])
+        assert parsed["summary"] == "Map-reduced"

@@ -12,6 +12,7 @@ from typing import Any
 import structlog
 
 from src.agent.state import AgentState
+from src.agent.utils import strip_markdown_fences
 from src.core.types import AnalysisResult, Source, TemporalChange
 from src.observability.spans import traced_node
 
@@ -37,8 +38,11 @@ async def format_output(state: AgentState) -> dict[str, Any]:
     analysis_raw = state.get("analysis", "")
 
     try:
-        analysis_data = json.loads(analysis_raw) if isinstance(analysis_raw, str) else analysis_raw
-    except (json.JSONDecodeError, TypeError):
+        cleaned = strip_markdown_fences(analysis_raw) if isinstance(analysis_raw, str) else ""
+        if not cleaned:
+            raise ValueError("empty analysis")
+        analysis_data = json.loads(cleaned)
+    except (json.JSONDecodeError, TypeError, ValueError):
         log.warning("analysis_not_json, using raw text")
         analysis_data = {
             "summary": analysis_raw[:500] if analysis_raw else "No analysis available",

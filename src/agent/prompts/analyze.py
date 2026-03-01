@@ -54,10 +54,15 @@ You MUST respond with valid JSON in this exact structure:
         {{"title": "source title", "snippet": "relevant excerpt", "relevance_score": 0.9}}
     ],
     "needs_more_info": false,
-    "reasoning": "Brief explanation of your confidence level"
+    "reasoning": "Brief explanation of your confidence level",
+    "information_gaps": ["gap 1 if needs_more_info is true, otherwise empty list"]
 }}
 
-If you don't have enough information, set needs_more_info to true and explain what's missing.
+If external context is provided, ground your analysis in it and cite sources.
+If no external context is available, use your own knowledge to answer the research
+topic — clearly note that the analysis is based on general knowledge, set confidence
+lower (0.4-0.6), and leave the sources list empty.
+Only set needs_more_info to true if the topic itself is too vague to analyze.
 
 """
     + SHARED_CONSTRAINTS

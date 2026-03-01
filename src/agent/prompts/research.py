@@ -52,7 +52,9 @@ Respond with a JSON object containing your research plan:
 # User prompt template
 # ---------------------------------------------------------------------------
 
-RESEARCH_USER_TEMPLATE = "Research this topic: {topic}"
+RESEARCH_USER_TEMPLATE = """\
+Research this topic: {topic}
+{feedback_section}"""
 
 # ---------------------------------------------------------------------------
 # Composed prompt  — ready to use in the research node
@@ -61,6 +63,6 @@ RESEARCH_USER_TEMPLATE = "Research this topic: {topic}"
 RESEARCH_PROMPT = ChatPromptTemplate.from_messages(
     [
         ("system", RESEARCH_SYSTEM_PROMPT),
-        ("placeholder", "{messages}"),
+        ("human", RESEARCH_USER_TEMPLATE),
     ]
 )

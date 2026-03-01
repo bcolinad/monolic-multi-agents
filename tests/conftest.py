@@ -160,7 +160,11 @@ async def fake_redis_with_facts(
 # ── Mock LLM fixture ─────────────────────────────────
 @pytest.fixture
 def mock_llm() -> MagicMock:
-    """Provide a mocked ChatBedrock that returns deterministic responses."""
+    """Provide a mocked LLM that returns deterministic responses.
+
+    Sets both ``ainvoke`` and ``return_value`` so the mock works whether
+    called via ``llm.ainvoke(...)`` or ``llm(...)`` (RunnableLambda wrapping).
+    """
     llm = MagicMock()
     response = MagicMock()
     response.content = json.dumps(
@@ -174,6 +178,7 @@ def mock_llm() -> MagicMock:
         }
     )
     llm.ainvoke = AsyncMock(return_value=response)
+    llm.return_value = response
     return llm
 
 
@@ -199,10 +204,14 @@ def sample_agent_state() -> dict[str, Any]:
         "topic": "",
         "user_id": "test-user-123",
         "session_id": "test-session-456",
+        "llm_client_type": "bedrock",
+        "llm_client_model_id": "",
         "retrieved_context": [],
         "temporal_facts": [],
         "user_context": {},
+        "research_plan": {},
         "analysis": "",
+        "analysis_feedback": "",
         "result": {},
         "error": None,
         "needs_more_info": False,

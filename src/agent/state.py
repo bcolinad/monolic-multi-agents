@@ -23,10 +23,14 @@ class AgentState(TypedDict):
         topic: Extracted research topic.
         user_id: User identifier for personalization.
         session_id: Session identifier for checkpointing.
+        llm_client_type: LLM provider ("bedrock" or "vertexai").
+        llm_client_model_id: Optional model ID override for the LLM provider.
         retrieved_context: Documents retrieved from knowledge base.
         temporal_facts: Facts retrieved from temporal store.
         user_context: User preferences and history.
+        research_plan: Parsed research plan from LLM (search_queries, entities_to_track, etc.).
         analysis: Raw analysis from LLM.
+        analysis_feedback: Feedback from analyze node when needs_more_info is True.
         result: Final typed AnalysisResult dict.
         error: Error information if a node fails.
         needs_more_info: Whether the agent needs to loop back for more research.
@@ -39,10 +43,14 @@ class AgentState(TypedDict):
     topic: str
     user_id: str
     session_id: str
+    llm_client_type: str
+    llm_client_model_id: str
     retrieved_context: list[dict[str, Any]]
     temporal_facts: list[dict[str, Any]]
     user_context: dict[str, Any]
+    research_plan: dict[str, Any]
     analysis: str
+    analysis_feedback: str
     result: dict[str, Any]
     error: str | None
     needs_more_info: bool

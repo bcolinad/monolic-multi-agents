@@ -91,3 +91,22 @@ class TestFormatOutputNode:
 
         assert len(result["result"]["sources"]) == 1
         assert result["result"]["sources"][0]["title"] == "Paper A"
+
+    @pytest.mark.asyncio
+    async def test_fenced_json_analysis(self, sample_agent_state: dict[str, Any]) -> None:
+        """Should handle analysis wrapped in markdown fences."""
+        analysis = {
+            "summary": "Fenced analysis",
+            "key_findings": ["f1"],
+            "temporal_changes": [],
+            "confidence": 0.75,
+            "sources": [],
+        }
+        sample_agent_state["analysis"] = f"```json\n{json.dumps(analysis)}\n```"
+        sample_agent_state["topic"] = "test"
+
+        result = await format_output(sample_agent_state)
+
+        assert result["error"] is None
+        assert result["result"]["summary"] == "Fenced analysis"
+        assert result["result"]["confidence"] == 0.75
