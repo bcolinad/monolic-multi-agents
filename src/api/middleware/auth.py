@@ -1,8 +1,10 @@
 """API key authentication middleware.
 
 Validates ``X-API-Key`` header on all requests except public paths.
-Authentication is disabled when ``settings.api_key`` is empty (backward
-compatibility for local development).
+Passes through requests with ``Authorization: Bearer`` header so that
+FastAPI ``Depends(get_current_user)`` can validate JWT tokens directly.
+Authentication is disabled when neither ``api_key`` nor ``jwt_secret_key``
+is configured (backward compatibility for local development).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ _PUBLIC_PATHS: frozenset[str] = frozenset(
         "/openapi.json",
         "/docs",
         "/redoc",
+        "/api/v1/auth/login",
     }
 )
 
@@ -36,12 +39,17 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         settings = get_settings()
 
-        # Auth disabled when no API key is configured
-        if not settings.api_key:
+        # Auth disabled when neither API key nor JWT is configured
+        if not settings.api_key and not settings.jwt_secret_key:
             return await call_next(request)
 
         # Allow public paths through without auth
         if request.url.path in _PUBLIC_PATHS:
+            return await call_next(request)
+
+        # Pass through Bearer tokens — JWT validation happens in Depends(get_current_user)
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
             return await call_next(request)
 
         api_key = request.headers.get("X-API-Key")

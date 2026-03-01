@@ -9,17 +9,20 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from src.api.auth.dependencies import get_current_user
 from src.api.middleware.auth import APIKeyMiddleware
 from src.api.middleware.error_handler import register_error_handlers
 from src.api.middleware.rate_limiter import limiter
 from src.api.middleware.security_headers import SecurityHeadersMiddleware
+from src.api.routes.auth import router as auth_router
 from src.api.routes.health import router as health_router
 from src.api.routes.models import router as models_router
 from src.api.routes.research import router as research_router
+from src.api.routes.self_improvement import router as self_improvement_router
 from src.config import get_settings
 from src.integrations.redis import get_redis_client
 from src.observability.logging import configure_logging
@@ -47,6 +50,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("redis_connected")
     except Exception as exc:
         logger.warning("redis_connection_failed_on_startup", error=str(exc))
+
+    # Seed admin user from env vars if configured
+    if settings.admin_email and settings.admin_password:
+        try:
+            from src.api.auth.passwords import hash_password
+            from src.api.auth.repository import create_user, get_user_by_email
+
+            existing = get_user_by_email(settings.admin_email)
+            if not existing:
+                from ulid import ULID
+
+                create_user(str(ULID()), settings.admin_email, hash_password(settings.admin_password))
+                logger.info("admin_user_seeded", email=settings.admin_email)
+            else:
+                logger.debug("admin_user_already_exists", email=settings.admin_email)
+        except Exception as exc:
+            logger.warning("admin_user_seed_failed", error=str(exc))
 
     yield
 
@@ -88,6 +108,9 @@ instrument_fastapi_app(app, enabled=_settings.otel_enabled)
 register_error_handlers(app)
 
 # Register routes
+_auth_deps = [Depends(get_current_user)]
 app.include_router(health_router)
-app.include_router(research_router)
-app.include_router(models_router)
+app.include_router(auth_router)
+app.include_router(research_router, dependencies=_auth_deps)
+app.include_router(models_router, dependencies=_auth_deps)
+app.include_router(self_improvement_router, dependencies=_auth_deps)

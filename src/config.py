@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     redis_facts_prefix: str = "facts:"
     redis_stream_name: str = "fact_audit"
     redis_cache_ttl: int = 3600
+    redis_jwt_blacklist_prefix: str = "jwt_blacklist:"
 
     # ── LangSmith ───────────────────────────────────
     langsmith_api_key: str = ""
@@ -82,6 +83,15 @@ class Settings(BaseSettings):
     otel_metric_export_interval_ms: int = 60_000
     otel_trace_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
 
+    # ── JWT Authentication ──────────────────────────────
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_expire_minutes: int = 10080  # 1 week
+    jwt_refresh_token_expire_minutes: int = 20160  # 2 weeks
+    admin_email: str = ""
+    admin_password: str = ""
+    dynamodb_users_table: str = "users"
+
     # ── API Security ─────────────────────────────────
     api_key: str = ""
     api_rate_limit_research: int = 10
@@ -95,6 +105,88 @@ class Settings(BaseSettings):
             return []
         return [m.strip() for m in self.allowed_model_ids_raw.split("|") if m.strip()]
 
+    # ── Cost Monitoring ────────────────────────────────
+    dynamodb_conversation_costs_table: str = "conversation_costs"
+    dynamodb_usage_summary_table: str = "usage_summary"
+    cost_pricing_config_raw: str = ""
+
+    @property
+    def cost_pricing(self) -> dict[str, dict[str, float]]:
+        """Parse pipe-separated pricing config.
+
+        Format: ``model_id:input_per_1k:output_per_1k|...``
+        """
+        if not self.cost_pricing_config_raw:
+            return {}
+        result: dict[str, dict[str, float]] = {}
+        for entry in self.cost_pricing_config_raw.split("|"):
+            parts = entry.strip().split(":")
+            if len(parts) >= 3:
+                model = ":".join(parts[:-2])
+                result[model] = {
+                    "input_per_1k": float(parts[-2]),
+                    "output_per_1k": float(parts[-1]),
+                }
+        return result
+
+    # ── Bedrock Guardrails ─────────────────────────────
+    bedrock_guardrail_id: str = ""
+    bedrock_guardrail_version: str = "DRAFT"
+
+    # ── Vertex AI Safety Filters ───────────────────────
+    vertexai_safety_hate_threshold: str = "BLOCK_MEDIUM_AND_ABOVE"
+    vertexai_safety_dangerous_threshold: str = "BLOCK_MEDIUM_AND_ABOVE"
+    vertexai_safety_sexual_threshold: str = "BLOCK_MEDIUM_AND_ABOVE"
+    vertexai_safety_harassment_threshold: str = "BLOCK_MEDIUM_AND_ABOVE"
+
+    # ── Prompt Management ──────────────────────────────
+    bedrock_prompt_management_enabled: bool = True
+    vertexai_prompt_management_enabled: bool = True
+    bedrock_prompt_ids_raw: str = ""
+    vertexai_prompt_ids_raw: str = ""
+
+    @property
+    def bedrock_prompt_ids(self) -> dict[str, str]:
+        """Parse pipe-separated prompt name→ID mapping.
+
+        Format: ``name:id|name:id|...``
+        """
+        return self._parse_prompt_ids(self.bedrock_prompt_ids_raw)
+
+    @property
+    def vertexai_prompt_ids(self) -> dict[str, str]:
+        """Parse pipe-separated prompt name→ID mapping.
+
+        Format: ``name:id|name:id|...``
+        """
+        return self._parse_prompt_ids(self.vertexai_prompt_ids_raw)
+
+    @staticmethod
+    def _parse_prompt_ids(raw: str) -> dict[str, str]:
+        """Parse pipe-separated ``name:id`` pairs into a dict."""
+        if not raw:
+            return {}
+        result: dict[str, str] = {}
+        for entry in raw.split("|"):
+            parts = entry.strip().split(":", 1)
+            if len(parts) == 2:
+                result[parts[0].strip()] = parts[1].strip()
+        return result
+
+    # ── Self-Improvement ──────────────────────────────
+    self_improvement_enabled: bool = False
+    self_improvement_eval_sample_rate: float = Field(default=0.1, ge=0.0, le=1.0)
+    dynamodb_evaluation_records_table: str = "evaluation_records"
+    dynamodb_analysis_reports_table: str = "analysis_reports"
+    dynamodb_prompt_proposals_table: str = "prompt_proposals"
+    eval_relevancy_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    eval_faithfulness_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
+    eval_hallucination_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
+    analysis_min_evaluations: int = 10
+    analysis_window_hours: int = 24
+    prompt_improvement_model_id: str = ""
+    api_rate_limit_self_improvement: int = 20
+
     # ── API Server ───────────────────────────────────
     api_host: str = "0.0.0.0"  # noqa: S104
     api_port: int = 8000
@@ -106,8 +198,10 @@ class Settings(BaseSettings):
         if self.app_env == "production":
             if not self.langsmith_api_key:
                 raise ValueError("LANGSMITH_API_KEY is required in production")
-            if not self.api_key:
-                raise ValueError("API_KEY is required in production")
+            if not self.api_key and not self.jwt_secret_key:
+                raise ValueError("API_KEY or JWT_SECRET_KEY is required in production")
+            if self.jwt_secret_key and len(self.jwt_secret_key) < 32:
+                raise ValueError("JWT_SECRET_KEY must be at least 32 characters in production")
             if self.opensearch_password == "Admin123!":  # noqa: S105
                 raise ValueError("OPENSEARCH_PASSWORD must be changed from the default in production")
         return self
