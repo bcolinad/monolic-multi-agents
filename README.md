@@ -1,25 +1,62 @@
 # Research Analyst Agent
 
-Single AI research agent ("The Brain") built with LangChain + LangGraph on AWS Bedrock (Claude Sonnet 4). Researches topics, retrieves knowledge, tracks the evolution of facts over time, and produces structured analysis.
+An autonomous AI research agent that investigates topics, retrieves knowledge from multiple data stores, tracks how facts evolve over time, and delivers structured analysis — all orchestrated by a single LangGraph state machine running on AWS Bedrock.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/downloads/)
+[![Build](https://img.shields.io/github/actions/workflow/status/bcolinad/research-analyst-agent/test.yml?branch=main&label=tests)](https://github.com/bcolinad/research-analyst-agent/actions)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen.svg)]()
+
+## About
+
+Most research tasks require pulling information from scattered sources, comparing what changed over time, and synthesizing it into something actionable. This agent — internally called **"The Brain"** — does that end-to-end: you submit a query, it plans a research strategy, retrieves documents and temporal facts, synthesizes an analysis with confidence scoring, and delivers results via Email or Slack.
+
+Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) on top of **AWS Bedrock** (Claude Sonnet 4), it uses a multi-store memory architecture — DynamoDB for session state, OpenSearch for semantic search, and Redis for temporal fact tracking.
+
+## Features
+
+- **Autonomous research loop** — plans search queries, retrieves context, and iterates up to 3 times until confident
+- **Temporal fact tracking** — stores facts with bi-temporal metadata (valid_from/to, recorded_at) and tracks how entities change over time
+- **Multi-store retrieval** — semantic search (OpenSearch k-NN), time-range queries (Redis sorted sets), and user context in a single step
+- **Structured output** — every run produces a typed `AnalysisResult` with summary, key findings, temporal changes, confidence score, and sources
+- **Confidence-aware** — the agent assesses its own confidence and can loop back for more research when information is insufficient
+- **Delivery via MCP** — results are sent through Email MCP and Slack MCP (fail-open, errors logged but never block the response)
+- **Full observability** — LangSmith tracing, DeepEval LLM evaluation, CloudWatch metrics, and structured JSON logging
 
 ## Architecture
 
 ```
-Client -> FastAPI -> LangGraph StateGraph ("The Brain")
-                         |
-         intake -> research -> retrieve_context -> analyze -> format_output -> deliver
-                                    |                              |
-                        [search_knowledge_base]          [store_fact]
-                        [query_temporal_facts]
-                        [get_user_context]
+Client → FastAPI → LangGraph StateGraph ("The Brain")
+                        │
+        intake → research → retrieve_context → analyze → format_output → deliver
+                                  │                │
+                   [search_knowledge_base]   [store_fact]
+                   [query_temporal_facts]
+                   [get_user_context]
 ```
 
-**Memory Distribution:**
-- DynamoDB: Session checkpoints, cross-session memory (LangMem)
-- OpenSearch: Document embeddings, semantic search (k-NN)
-- Redis: Temporal facts (sorted sets), audit trail (Streams), cache (TTL)
+1. **intake** — validates and extracts the research topic
+2. **research** — Claude Sonnet 4 plans search queries, entities, and time ranges
+3. **retrieve_context** — calls 3 tools in parallel: OpenSearch k-NN, Redis sorted sets, user context cache
+4. **analyze** — synthesizes all context into a structured JSON analysis
+5. **format_output** — validates into a typed Pydantic `AnalysisResult`
+6. **deliver** — sends via Email MCP + Slack MCP
 
-**Delivery:** Email MCP + Slack MCP
+The analyze node can loop back to research (max 3 iterations) if it determines more information is needed.
+
+### Memory Distribution
+
+| Data | Store | Access Pattern |
+|------|-------|---------------|
+| Conversation state | DynamoDB (checkpointer) | LangGraph native |
+| Cross-session memory | DynamoDB (LangMem) | Namespace + key |
+| Document embeddings | OpenSearch (k-NN) | Similarity search |
+| Temporal facts | Redis sorted sets | ZRANGEBYSCORE |
+| Fact audit trail | Redis Streams | Append-only |
+| Cache / rate limits | Redis | TTL-based |
+
+> Full diagram: [`docs/architecture.md`](docs/architecture.md) (render at [eraser.io](https://app.eraser.io))
+> Database schema: [`docs/db-schema.dbml`](docs/db-schema.dbml) (render at [dbdiagram.io](https://dbdiagram.io))
 
 ## Tech Stack
 
@@ -28,7 +65,7 @@ Client -> FastAPI -> LangGraph StateGraph ("The Brain")
 | LLM | AWS Bedrock — Claude Sonnet 4 |
 | Embeddings | Amazon Titan Embed v2 |
 | Orchestration | LangGraph (StateGraph) |
-| Abstraction | LangChain (langchain_core, langchain_aws, langchain_community) |
+| Abstraction | LangChain (`langchain_core`, `langchain_aws`, `langchain_community`) |
 | API | FastAPI + Pydantic v2 |
 | Database | DynamoDB, OpenSearch Serverless, Redis |
 | Observability | LangSmith + DeepEval + CloudWatch + structlog |
@@ -45,45 +82,47 @@ Client -> FastAPI -> LangGraph StateGraph ("The Brain")
 - Docker & Docker Compose
 - AWS CLI (for LocalStack)
 
-### Setup
+### Installation
 
 ```bash
-# Clone and enter project
+# Clone the repository
+git clone https://github.com/bcolinad/research-analyst-agent.git
 cd research-analyst-agent
 
 # Start infrastructure (LocalStack, Redis, OpenSearch)
 make docker-up
 
-# Install dependencies and configure
+# Install dependencies, copy .env, run migrations
 make setup
 
-# Start development server
+# Start the development server
 make dev
 ```
 
-The API will be available at `http://localhost:8000` with Swagger docs at `/docs`.
+The API will be available at `http://localhost:8000` with interactive Swagger docs at `/docs`.
 
-### Environment Variables
+### Configuration
 
-Copy `.env.example` to `.env` and configure:
+Copy `.env.example` to `.env` and set the required values:
 
 ```bash
 cp .env.example .env
 ```
 
-Key variables:
-- `BEDROCK_MODEL_ID` — Claude model ID
-- `LANGSMITH_API_KEY` — LangSmith tracing (required in production)
-- `DEEPEVAL_API_KEY` — LLM evaluation
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `BEDROCK_MODEL_ID` | Claude model ID for the research agent | Yes |
+| `AWS_REGION` | AWS region for Bedrock, DynamoDB, OpenSearch | Yes |
+| `REDIS_URL` | Redis connection string | Yes |
+| `OPENSEARCH_ENDPOINT` | OpenSearch cluster endpoint | Yes |
+| `LANGSMITH_API_KEY` | LangSmith tracing key | Production only |
+| `DEEPEVAL_API_KEY` | DeepEval LLM evaluation key | Optional |
 
-## API Endpoints
+See [`.env.example`](.env.example) for all available variables.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/api/v1/research` | Submit a research query |
-| `GET` | `/health` | Health check |
+## Usage
 
-### Example Request
+### Submit a Research Query
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/research \
@@ -95,30 +134,74 @@ curl -X POST http://localhost:8000/api/v1/research \
   }'
 ```
 
+### Response
+
+The agent returns a structured `AnalysisResult`:
+
+```json
+{
+  "session_id": "01JEXAMPLE",
+  "summary": "Quantum computing has seen significant advances in...",
+  "key_findings": [
+    "IBM announced a 1,121-qubit processor...",
+    "Google achieved quantum error correction milestone..."
+  ],
+  "temporal_changes": [
+    {
+      "entity": "IBM",
+      "attribute": "qubit_count",
+      "old_value": "433",
+      "new_value": "1121",
+      "valid_from": "2023-12-04T00:00:00",
+      "source": "IBM Research Blog"
+    }
+  ],
+  "confidence": 0.85,
+  "sources": [
+    {
+      "title": "IBM Quantum Roadmap",
+      "snippet": "...",
+      "relevance_score": 0.92
+    }
+  ],
+  "topic": "quantum computing",
+  "generated_at": "2026-02-28T12:00:00"
+}
+```
+
+### API Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/v1/research` | Submit a research query |
+| `GET` | `/health` | Health check |
+
 ## Development
 
 ```bash
-make dev          # Local API server with hot reload
-make test         # Unit tests (>= 85% coverage)
-make test-unit    # Unit tests only
-make lint         # Ruff + MyPy
-make format       # Auto-fix lint + format
-make docker-up    # Start infrastructure
-make docker-down  # Stop infrastructure
-make migrate      # Run database migrations
+make dev            # Start API server with hot reload
+make test           # Unit tests (>= 85% coverage)
+make test-all       # Unit + integration + e2e + regression + LLM evals
+make lint           # Ruff + MyPy strict
+make format         # Auto-fix formatting
+make check          # Format + lint + test (run before every commit)
+make docker-up      # Start infrastructure
+make docker-down    # Stop infrastructure
+make migrate        # Run Alembic migrations
+make migrate-create # Create new migration
 ```
 
-## Testing
+### Testing
 
 | Level | Directory | Command | Tools |
 |-------|-----------|---------|-------|
 | Unit | `tests/unit/` | `make test` | moto, fakeredis, unittest.mock |
 | Integration | `tests/integration/` | `make test-integration` | Docker services |
-| E2E | `tests/e2e/` | via CI | Full stack |
-| Regression | `tests/regression/` | with unit tests | Never deleted |
-| LLM Evals | `tests/evals/` | via CI | DeepEval |
+| E2E | `tests/e2e/` | `make test-e2e` | Full stack |
+| Regression | `tests/regression/` | `make test-regression` | Never deleted |
+| LLM Evals | `tests/evals/` | `make test-evals` | DeepEval |
 
-Coverage gate: **85% minimum** (enforced in CI).
+Coverage gate: **85% minimum**, enforced in CI.
 
 ## Project Structure
 
@@ -142,16 +225,7 @@ src/
   memory/                   # DynamoDB checkpointer, memory store
   integrations/             # Bedrock, OpenSearch, Redis clients
   observability/            # Logging, tracing, metrics
-tests/
-  conftest.py               # Shared fixtures
-  unit/                     # Unit tests with moto/fakeredis
-  integration/              # Docker service tests
-  e2e/                      # Full stack tests
-  regression/               # Bug fix regression tests
-  evals/                    # DeepEval LLM evaluations
-docker/
-  Dockerfile                # Multi-stage production build
-  docker-compose.yml        # LocalStack, Redis, OpenSearch
+tests/                      # Unit, integration, e2e, regression, evals
 docs/
   architecture.md           # Eraser.io diagram-as-code
   db-schema.dbml            # dbdiagram.io schema
@@ -159,13 +233,13 @@ docs/
 
 ## Documentation
 
-- **API Docs:** `http://localhost:8000/docs` (Swagger)
-- **Architecture:** `docs/architecture.md` (render at eraser.io)
-- **Database Schema:** `docs/db-schema.dbml` (render at dbdiagram.io)
+- **API Docs** — `http://localhost:8000/docs` (Swagger, auto-generated)
+- **Architecture** — [`docs/architecture.md`](docs/architecture.md) (render at [eraser.io](https://app.eraser.io))
+- **Database Schema** — [`docs/db-schema.dbml`](docs/db-schema.dbml) (render at [dbdiagram.io](https://dbdiagram.io))
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow, conventions, and how to submit pull requests.
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, coding conventions, and PR checklist.
 
 ## Author
 
@@ -173,4 +247,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow, conventions, an
 
 ## License
 
-MIT
+This project is licensed under the MIT License. See the [`LICENSE`](LICENSE) file for details.
