@@ -7,10 +7,12 @@ requires valid cloud credentials.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import Request
 
+from src.api.auth.dependencies import get_current_user
 from src.api.middleware.rate_limiter import limiter
 from src.api.schemas.research import ErrorResponse, ModelsResponse
 from src.config import get_settings
@@ -33,7 +35,9 @@ router = APIRouter(prefix="/api/v1", tags=["models"])
     },
 )
 @limiter.limit(lambda: f"{get_settings().api_rate_limit_models}/minute")
-async def get_models(request: Request, llm_client_type: str | None = None) -> ModelsResponse:
+async def get_models(
+    request: Request, llm_client_type: str | None = None, user: dict[str, Any] = Depends(get_current_user)
+) -> ModelsResponse:
     """List available LLM models by querying cloud provider APIs.
 
     Args:

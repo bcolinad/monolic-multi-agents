@@ -105,6 +105,60 @@ def mock_dynamodb() -> Any:
             BillingMode="PAY_PER_REQUEST",
         )
 
+        # users
+        resource.create_table(
+            TableName="users",
+            KeySchema=[{"AttributeName": "user_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "user_id", "AttributeType": "S"},
+                {"AttributeName": "email", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "email-index",
+                    "KeySchema": [{"AttributeName": "email", "KeyType": "HASH"}],
+                    "Projection": {"ProjectionType": "ALL"},
+                }
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
+        # conversation_costs
+        resource.create_table(
+            TableName="conversation_costs",
+            KeySchema=[{"AttributeName": "session_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "session_id", "AttributeType": "S"},
+                {"AttributeName": "user_id", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "user_id-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "user_id", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                }
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
+        # usage_summary
+        resource.create_table(
+            TableName="usage_summary",
+            KeySchema=[
+                {"AttributeName": "pk", "KeyType": "HASH"},
+                {"AttributeName": "sk", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "pk", "AttributeType": "S"},
+                {"AttributeName": "sk", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
         # memory_store
         resource.create_table(
             TableName="memory_store",
@@ -115,6 +169,101 @@ def mock_dynamodb() -> Any:
             AttributeDefinitions=[
                 {"AttributeName": "namespace", "AttributeType": "S"},
                 {"AttributeName": "key", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
+        # evaluation_records
+        resource.create_table(
+            TableName="evaluation_records",
+            KeySchema=[{"AttributeName": "evaluation_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "evaluation_id", "AttributeType": "S"},
+                {"AttributeName": "session_id", "AttributeType": "S"},
+                {"AttributeName": "user_id", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "session_id-index",
+                    "KeySchema": [{"AttributeName": "session_id", "KeyType": "HASH"}],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+                {
+                    "IndexName": "user_id-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "user_id", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+                {
+                    "IndexName": "created_at-index",
+                    "KeySchema": [{"AttributeName": "created_at", "KeyType": "HASH"}],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
+        # analysis_reports
+        resource.create_table(
+            TableName="analysis_reports",
+            KeySchema=[{"AttributeName": "report_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "report_id", "AttributeType": "S"},
+                {"AttributeName": "prompt_name", "AttributeType": "S"},
+                {"AttributeName": "report_type", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "prompt_name-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "prompt_name", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+                {
+                    "IndexName": "report_type-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "report_type", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
+        # prompt_proposals
+        resource.create_table(
+            TableName="prompt_proposals",
+            KeySchema=[{"AttributeName": "proposal_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "proposal_id", "AttributeType": "S"},
+                {"AttributeName": "prompt_name", "AttributeType": "S"},
+                {"AttributeName": "review_status", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "prompt_name-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "prompt_name", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+                {
+                    "IndexName": "review_status-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "review_status", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
             ],
             BillingMode="PAY_PER_REQUEST",
         )

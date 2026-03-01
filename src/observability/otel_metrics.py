@@ -72,3 +72,30 @@ agent_active_runs = _meter.create_up_down_counter(
     name="agent.active_runs",
     description="Currently active agent runs",
 )
+
+# ── Self-Improvement ─────────────────────────────────
+self_improvement_evaluation_count = _meter.create_counter(
+    name="self_improvement.evaluation.count",
+    description="Total self-improvement evaluations run",
+)
+
+self_improvement_evaluation_duration = _meter.create_histogram(
+    name="self_improvement.evaluation.duration",
+    description="Self-improvement evaluation duration in seconds",
+    unit="s",
+)
+
+self_improvement_analysis_report_count = _meter.create_counter(
+    name="self_improvement.analysis.report.count",
+    description="Total analysis reports generated",
+)
+
+self_improvement_proposal_count = _meter.create_counter(
+    name="self_improvement.proposal.count",
+    description="Total prompt proposals generated",
+)
+
+self_improvement_safety_check_count = _meter.create_counter(
+    name="self_improvement.proposal.safety_check.count",
+    description="Total safety checks run on proposals",
+)

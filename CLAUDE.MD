@@ -103,3 +103,5 @@ make migrate-create   # Create new Alembic migration
 5. Update docs if behavior/schema/architecture changed
 6. `make lint` — must pass clean
 7. If DB schema changed → create Alembic migration + update `docs/db-schema.dbml`
+8. If API endpoints or schemas changed → update `postman/` collection and environment files
+9. If env vars added/renamed/removed → update `.env.example` and remind user to sync `.env`

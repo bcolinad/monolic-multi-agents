@@ -63,15 +63,16 @@ class TestSettings:
         assert settings.app_env == "production"
         assert settings.langsmith_api_key == "lsv2_test_key"
 
-    def test_production_requires_api_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Production env should require API_KEY."""
+    def test_production_requires_api_key_or_jwt(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Production env should require API_KEY or JWT_SECRET_KEY."""
         monkeypatch.delenv("API_KEY", raising=False)
         monkeypatch.delenv("OPENSEARCH_PASSWORD", raising=False)
-        with pytest.raises(ValueError, match="API_KEY is required in production"):
+        with pytest.raises(ValueError, match="API_KEY or JWT_SECRET_KEY is required in production"):
             Settings(
                 app_env="production",
                 langsmith_api_key="lsv2_test_key",
                 api_key="",
+                jwt_secret_key="",
                 _env_file=None,  # type: ignore[call-arg]
             )
 

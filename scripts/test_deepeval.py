@@ -67,16 +67,16 @@ SAMPLE_CONTEXT_BLOCK = "\n\n".join(
 
 def _print_header(provider: str, model_id: str) -> None:
     settings = get_settings()
-    print("=" * 60)  # noqa: T201
-    print("  DeepEval — LLM Output Quality Diagnostic")  # noqa: T201
-    print("=" * 60)  # noqa: T201
-    print(f"  Provider  : {provider}")  # noqa: T201
-    print(f"  Model     : {model_id}")  # noqa: T201
-    print(f"  Judge     : {provider} native model (no OpenAI key needed)")  # noqa: T201
-    print(f"  Topic     : {SAMPLE_TOPIC[:50]}...")  # noqa: T201
+    print("=" * 60)
+    print("  DeepEval — LLM Output Quality Diagnostic")
+    print("=" * 60)
+    print(f"  Provider  : {provider}")
+    print(f"  Model     : {model_id}")
+    print(f"  Judge     : {provider} native model (no OpenAI key needed)")
+    print(f"  Topic     : {SAMPLE_TOPIC[:50]}...")
     dashboard_status = "will push to Confident AI" if settings.deepeval_api_key else "local only (no API key)"
-    print(f"  Dashboard : {dashboard_status}")  # noqa: T201
-    print()  # noqa: T201
+    print(f"  Dashboard : {dashboard_status}")
+    print()
 
 
 def _build_judge_model(provider: str, model_id: str) -> Any:
@@ -110,8 +110,8 @@ def _build_judge_model(provider: str, model_id: str) -> Any:
             temperature=0,
         )
 
-    print(f"  FAIL — Unsupported provider: {provider}")  # noqa: T201
-    print("  Supported: bedrock, vertexai")  # noqa: T201
+    print(f"  FAIL — Unsupported provider: {provider}")
+    print("  Supported: bedrock, vertexai")
     sys.exit(1)
 
 
@@ -141,7 +141,7 @@ async def _invoke_llm(provider: str, model_id: str, max_retries: int = 5) -> str
             if is_retryable_llm_error(exc):
                 if attempt < max_retries:
                     wait = 2**attempt
-                    print(f"  THROTTLED (attempt {attempt}/{max_retries}), retrying in {wait}s ...")  # noqa: T201
+                    print(f"  THROTTLED (attempt {attempt}/{max_retries}), retrying in {wait}s ...")
                     await asyncio.sleep(wait)
                     continue
             raise
@@ -157,7 +157,7 @@ def _validate_json_structure(output: str) -> dict[str, object] | None:
     expected_keys = {"summary", "key_findings", "confidence"}
     missing = expected_keys - set(data.keys())
     if missing:
-        print(f"  WARN — Missing keys in JSON: {missing}")  # noqa: T201
+        print(f"  WARN — Missing keys in JSON: {missing}")
     return data  # type: ignore[no-any-return,return-value]
 
 
@@ -227,7 +227,7 @@ def _run_deepeval_metrics(
     #   - Inter-metric delay: lets Bedrock rate-limit window recover
     for i, (name, metric, test_case) in enumerate(metrics_with_cases):
         if i > 0:
-            print("  (waiting 5s between metrics to avoid throttling)")  # noqa: T201
+            print("  (waiting 5s between metrics to avoid throttling)")
             time.sleep(5)
         try:
             evaluate(
@@ -253,13 +253,13 @@ def _run_deepeval_metrics(
             passed = metric.is_successful()
             status = "PASS" if passed else "FAIL"
             score_str = f"{score:.2f}" if score is not None else "N/A"
-            print(f"  [{status}] {name}  score={score_str}")  # noqa: T201
+            print(f"  [{status}] {name}  score={score_str}")
             if not passed:
                 reason = getattr(metric, "reason", "below threshold")
-                print(f"         reason: {reason}")  # noqa: T201
+                print(f"         reason: {reason}")
                 errors.append(f"{name}: score={score_str}")
         except Exception as exc:
-            print(f"  [FAIL] {name}  error: {exc}")  # noqa: T201
+            print(f"  [FAIL] {name}  error: {exc}")
             errors.append(f"{name}: {exc}")
 
     return errors
@@ -268,14 +268,14 @@ def _run_deepeval_metrics(
 def main() -> int:
     """Run the full DeepEval diagnostic against a real LLM provider."""
     if len(sys.argv) < 3:
-        print("Usage: uv run python scripts/test_deepeval.py <provider> <model_id>")  # noqa: T201
-        print()  # noqa: T201
-        print("  Providers: bedrock, vertexai")  # noqa: T201
-        print("  Judge: uses the provider's native DeepEval model (no OpenAI key needed)")  # noqa: T201
-        print()  # noqa: T201
-        print("  Examples:")  # noqa: T201
-        print("    uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0")  # noqa: T201
-        print("    uv run python scripts/test_deepeval.py vertexai gemini-2.0-flash")  # noqa: T201
+        print("Usage: uv run python scripts/test_deepeval.py <provider> <model_id>")
+        print()
+        print("  Providers: bedrock, vertexai")
+        print("  Judge: uses the provider's native DeepEval model (no OpenAI key needed)")
+        print()
+        print("  Examples:")
+        print("    uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0")
+        print("    uv run python scripts/test_deepeval.py vertexai gemini-2.0-flash")
         return 1
 
     provider = sys.argv[1]
@@ -289,16 +289,16 @@ def main() -> int:
     _print_header(provider, model_id)
 
     # ── 1. Check DeepEval API key ─────────────────────────
-    print("[1] Checking DeepEval API key ...")  # noqa: T201
+    print("[1] Checking DeepEval API key ...")
     if not settings.deepeval_api_key:
-        print("  WARN — DEEPEVAL_API_KEY not set (dashboard logging disabled)")  # noqa: T201
-        print("  Metrics will still run locally using your provider as judge")  # noqa: T201
+        print("  WARN — DEEPEVAL_API_KEY not set (dashboard logging disabled)")
+        print("  Metrics will still run locally using your provider as judge")
     else:
-        print("  OK — DEEPEVAL_API_KEY is set (results will push to Confident AI)")  # noqa: T201
+        print("  OK — DEEPEVAL_API_KEY is set (results will push to Confident AI)")
 
     # ── 2. Check DeepEval imports ─────────────────────────
-    print()  # noqa: T201
-    print("[2] Checking DeepEval installation ...")  # noqa: T201
+    print()
+    print("[2] Checking DeepEval installation ...")
     try:
         from deepeval.metrics import (  # noqa: F401
             AnswerRelevancyMetric,
@@ -307,53 +307,53 @@ def main() -> int:
         )
         from deepeval.test_case import LLMTestCase  # noqa: F401
 
-        print("  OK — deepeval imported successfully")  # noqa: T201
+        print("  OK — deepeval imported successfully")
     except ImportError as exc:
-        print(f"  FAIL — Cannot import deepeval: {exc}")  # noqa: T201
-        print("  Install with: uv sync --group dev")  # noqa: T201
+        print(f"  FAIL — Cannot import deepeval: {exc}")
+        print("  Install with: uv sync --group dev")
         return 1
 
     # ── 3. Build native judge model ───────────────────────
-    print()  # noqa: T201
-    print(f"[3] Building native DeepEval judge ({provider}/{model_id}) ...")  # noqa: T201
+    print()
+    print(f"[3] Building native DeepEval judge ({provider}/{model_id}) ...")
     try:
         judge_model = _build_judge_model(provider, model_id)
         model_name = judge_model.get_model_name()
-        print(f"  OK — Native judge model: {model_name}")  # noqa: T201
+        print(f"  OK — Native judge model: {model_name}")
     except Exception as exc:
-        print(f"  FAIL — Could not build judge: {type(exc).__name__}: {exc}")  # noqa: T201
+        print(f"  FAIL — Could not build judge: {type(exc).__name__}: {exc}")
         return 1
 
     # ── 4. Invoke LLM ────────────────────────────────────
-    print()  # noqa: T201
-    print(f"[4] Invoking {provider} ({model_id}) with analysis prompt ...")  # noqa: T201
+    print()
+    print(f"[4] Invoking {provider} ({model_id}) with analysis prompt ...")
     try:
         actual_output = asyncio.run(_invoke_llm(provider, model_id))
     except Exception as exc:
-        print(f"  FAIL — LLM invocation failed: {type(exc).__name__}: {exc}")  # noqa: T201
+        print(f"  FAIL — LLM invocation failed: {type(exc).__name__}: {exc}")
         return 1
 
     # ── 5. Validate JSON structure ────────────────────────
-    print()  # noqa: T201
-    print("[5] Validating LLM output structure ...")  # noqa: T201
+    print()
+    print("[5] Validating LLM output structure ...")
     data = _validate_json_structure(actual_output)
     if data is None:
-        print("  FAIL — Output is not valid JSON")  # noqa: T201
-        print(f"  Raw output (first 300 chars): {actual_output[:300]}")  # noqa: T201
+        print("  FAIL — Output is not valid JSON")
+        print(f"  Raw output (first 300 chars): {actual_output[:300]}")
         return 1
 
     summary = data.get("summary", "")
     findings = data.get("key_findings", [])
     confidence = data.get("confidence", 0)
     findings_list = findings if isinstance(findings, list) else []
-    print(f"  OK — Valid JSON with {len(findings_list)} findings, confidence={confidence}")  # noqa: T201
-    print(f"  Summary: {str(summary)[:120]}...")  # noqa: T201
+    print(f"  OK — Valid JSON with {len(findings_list)} findings, confidence={confidence}")
+    print(f"  Summary: {str(summary)[:120]}...")
 
     # ── 6. Run DeepEval metrics ───────────────────────────
-    print()  # noqa: T201
-    print(f"[6] Running DeepEval metrics (native judge: {provider}/{model_id}) ...")  # noqa: T201
-    print("  Using evaluate() with AsyncConfig(run_async=False, max_concurrent=1)")  # noqa: T201
-    print()  # noqa: T201
+    print()
+    print(f"[6] Running DeepEval metrics (native judge: {provider}/{model_id}) ...")
+    print("  Using evaluate() with AsyncConfig(run_async=False, max_concurrent=1)")
+    print()
     eval_output = f"{summary}\n\nKey findings:\n" + "\n".join(
         f"- {f}" for f in (findings if isinstance(findings, list) else [])
     )
@@ -366,18 +366,18 @@ def main() -> int:
     )
 
     # ── Summary ───────────────────────────────────────────
-    print()  # noqa: T201
+    print()
     if errors:
-        print(f"{'=' * 60}")  # noqa: T201
-        print(f"  {len(errors)} metric(s) below threshold:")  # noqa: T201
+        print(f"{'=' * 60}")
+        print(f"  {len(errors)} metric(s) below threshold:")
         for err in errors:
-            print(f"    - {err}")  # noqa: T201
-        print(f"{'=' * 60}")  # noqa: T201
+            print(f"    - {err}")
+        print(f"{'=' * 60}")
         return 1
 
-    print(f"{'=' * 60}")  # noqa: T201
-    print(f"  All DeepEval checks passed for {provider}/{model_id}!")  # noqa: T201
-    print(f"{'=' * 60}")  # noqa: T201
+    print(f"{'=' * 60}")
+    print(f"  All DeepEval checks passed for {provider}/{model_id}!")
+    print(f"{'=' * 60}")
     return 0
 
 

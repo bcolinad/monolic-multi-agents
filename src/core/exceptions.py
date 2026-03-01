@@ -1,7 +1,8 @@
 """Exception hierarchy for the Research Analyst Agent.
 
 Base: AgentBaseError
-Subclasses: ResearchError, MemoryError, MCPError, LLMProviderError, BedrockError, ValidationError
+Subclasses: AuthenticationError, ResearchError, MemoryError, MCPError,
+            LLMProviderError, BedrockError, ValidationError
 
 All exceptions carry structured context for JSON API responses.
 """
@@ -38,6 +39,18 @@ class AgentBaseError(Exception):
             "code": self.code,
             "detail": self.detail,
         }
+
+
+class AuthenticationError(AgentBaseError):
+    """Authentication or authorization error."""
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "AUTH_ERROR",
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code, detail)
 
 
 class ResearchError(AgentBaseError):
@@ -110,6 +123,18 @@ class ValidationError(AgentBaseError):
         self,
         message: str,
         code: str = "VALIDATION_ERROR",
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code, detail)
+
+
+class SelfImprovementError(AgentBaseError):
+    """Error in the self-improvement pipeline (evaluation, analysis, proposals)."""
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "SELF_IMPROVEMENT_ERROR",
         detail: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, code, detail)

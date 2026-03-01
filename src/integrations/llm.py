@@ -71,11 +71,20 @@ def _create_bedrock_llm(model_id: str | None = None) -> BaseChatModel:
     if settings.bedrock_endpoint_url:
         kwargs["endpoint_url"] = settings.bedrock_endpoint_url
 
+    # Apply Bedrock Guardrails if configured
+    if settings.bedrock_guardrail_id:
+        kwargs["guardrails"] = {
+            "guardrailIdentifier": settings.bedrock_guardrail_id,
+            "guardrailVersion": settings.bedrock_guardrail_version,
+            "trace": "enabled",
+        }
+
     logger.info(
         "llm_created",
         provider="bedrock",
         model_id=model_id,
         region=settings.aws_region,
+        guardrail_id=settings.bedrock_guardrail_id or None,
     )
 
     return ChatBedrock(**kwargs)
@@ -156,6 +165,34 @@ def _create_vertexai_llm(model_id: str | None = None) -> BaseChatModel:
         kwargs["location"] = settings.google_location
     if settings.google_thinking_budget >= 0:
         kwargs["thinking_budget"] = settings.google_thinking_budget
+
+    # Apply Vertex AI Safety Filters
+    try:
+        from langchain_google_genai import HarmBlockThreshold, HarmCategory
+
+        _threshold_map: dict[str, Any] = {
+            "BLOCK_NONE": HarmBlockThreshold.BLOCK_NONE,
+            "BLOCK_LOW_AND_ABOVE": HarmBlockThreshold.BLOCK_LOW_AND_ABOVE,
+            "BLOCK_MEDIUM_AND_ABOVE": HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
+            "BLOCK_ONLY_HIGH": HarmBlockThreshold.BLOCK_ONLY_HIGH,
+        }
+        safety_settings = {
+            HarmCategory.HARM_CATEGORY_HATE_SPEECH: _threshold_map.get(
+                settings.vertexai_safety_hate_threshold, HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+            ),
+            HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT: _threshold_map.get(
+                settings.vertexai_safety_dangerous_threshold, HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+            ),
+            HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT: _threshold_map.get(
+                settings.vertexai_safety_sexual_threshold, HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+            ),
+            HarmCategory.HARM_CATEGORY_HARASSMENT: _threshold_map.get(
+                settings.vertexai_safety_harassment_threshold, HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+            ),
+        }
+        kwargs["safety_settings"] = safety_settings
+    except ImportError:
+        pass  # Safety filters are optional — skip if langchain-google-genai not installed
 
     logger.info(
         "llm_created",
@@ -452,6 +489,22 @@ def _log_llm_response(response: Any, model_id: str, role: str) -> None:
     )
 
 
+def _record_cost_safe(response: Any, model_id: str, session_id: str, user_id: str) -> None:
+    """Record token usage for cost tracking, failing silently on errors."""
+    try:
+        from src.integrations.cost_tracker import record_token_usage
+
+        usage = getattr(response, "usage_metadata", None) or {}
+        input_tokens = usage.get("input_tokens", 0) if isinstance(usage, dict) else getattr(usage, "input_tokens", 0)
+        output_tokens = (
+            usage.get("output_tokens", 0) if isinstance(usage, dict) else getattr(usage, "output_tokens", 0)
+        )
+        if input_tokens or output_tokens:
+            record_token_usage(session_id, user_id, model_id, input_tokens, output_tokens)
+    except Exception as exc:
+        logger.warning("cost_tracking_failed", error=str(exc))
+
+
 async def invoke_llm_with_fallback(
     prompt: Runnable[Any, Any],
     invoke_kwargs: dict[str, Any],
@@ -459,6 +512,8 @@ async def invoke_llm_with_fallback(
     model_id: str,
     fallback_model_id: str | None = None,
     max_retries: int = 3,
+    session_id: str = "",
+    user_id: str = "",
 ) -> Any:
     """Invoke an LLM chain with retry and optional fallback model.
 
@@ -474,6 +529,8 @@ async def invoke_llm_with_fallback(
         model_id: Primary model ID.
         fallback_model_id: Optional fallback model ID.
         max_retries: Max attempts per model (default 3).
+        session_id: Optional session ID for cost tracking.
+        user_id: Optional user ID for cost tracking.
 
     Returns:
         The LLM response object.
@@ -505,6 +562,9 @@ async def invoke_llm_with_fallback(
         try:
             response = await _invoke()
             _log_llm_response(response, mid, role)
+            # Record cost if session tracking is active
+            if session_id:
+                _record_cost_safe(response, mid, session_id, user_id)
             return response
         except Exception as exc:
             last_exc = exc

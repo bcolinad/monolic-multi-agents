@@ -52,6 +52,129 @@ Table memory_store {
   }
 }
 
+Table users {
+  user_id varchar [pk, note: "ULID"]
+  email varchar [not null, unique]
+  hashed_password varchar [not null, note: "bcrypt hash"]
+  created_at varchar [not null, note: "Unix timestamp"]
+  updated_at varchar [not null, note: "Unix timestamp"]
+
+  indexes {
+    email [name: "email-index", note: "GSI"]
+  }
+}
+
+Table conversation_costs {
+  session_id varchar [pk, note: "ULID — matches agent_sessions"]
+  user_id varchar [not null]
+  model_id varchar [not null]
+  input_tokens int [not null, note: "Atomic ADD counter"]
+  output_tokens int [not null, note: "Atomic ADD counter"]
+  total_cost varchar [not null, note: "USD, atomic ADD"]
+  invocation_count int [not null, note: "Atomic ADD counter"]
+  created_at varchar [not null, note: "Unix timestamp"]
+  updated_at varchar [not null, note: "Unix timestamp"]
+
+  indexes {
+    (user_id, created_at) [name: "user_id-created_at-index", note: "GSI"]
+  }
+}
+
+Table usage_summary {
+  pk varchar [pk, note: "e.g. USER#user_id or MODEL#model_id"]
+  sk varchar [pk, note: "e.g. DATE#2026-03-01"]
+  total_input_tokens int
+  total_output_tokens int
+  total_cost varchar
+  invocation_count int
+
+  indexes {
+    (pk, sk) [pk]
+  }
+}
+
+// ── Self-Improvement Tables ─────────────────────────
+
+Table evaluation_records {
+  evaluation_id varchar [pk, note: "ULID"]
+  session_id varchar [not null]
+  user_id varchar [not null]
+  query text [not null, note: "Truncated to 500 chars"]
+  topic varchar
+  model_id varchar
+  provider varchar
+  relevancy_score varchar [note: "DeepEval score as string"]
+  faithfulness_score varchar
+  hallucination_score varchar
+  confidence_score varchar
+  relevancy_passed bool
+  faithfulness_passed bool
+  hallucination_passed bool
+  input_tokens int
+  output_tokens int
+  latency_ms int
+  iteration_count int
+  error text [note: "Evaluation or agent error"]
+  langsmith_run_id varchar
+  created_at varchar [not null]
+  evaluated_at varchar [not null]
+
+  indexes {
+    session_id [name: "session_id-index", note: "GSI"]
+    (user_id, created_at) [name: "user_id-created_at-index", note: "GSI"]
+    created_at [name: "created_at-index", note: "GSI — for time-range scans"]
+  }
+}
+
+Table analysis_reports {
+  report_id varchar [pk, note: "ULID"]
+  report_type varchar [not null, note: "periodic | on_demand | threshold_triggered"]
+  time_window_start varchar [not null]
+  time_window_end varchar [not null]
+  evaluation_count int [not null]
+  prompt_name varchar
+  avg_relevancy varchar
+  avg_faithfulness varchar
+  avg_hallucination varchar
+  avg_confidence varchar
+  pass_rate varchar
+  error_patterns text [note: "JSON array"]
+  quality_trends text [note: "JSON array"]
+  improvement_areas text [note: "JSON array"]
+  created_at varchar [not null]
+  created_by varchar
+
+  indexes {
+    (prompt_name, created_at) [name: "prompt_name-created_at-index", note: "GSI"]
+    (report_type, created_at) [name: "report_type-created_at-index", note: "GSI"]
+  }
+}
+
+Table prompt_proposals {
+  proposal_id varchar [pk, note: "ULID"]
+  prompt_name varchar [not null]
+  report_id varchar [not null]
+  current_prompt text
+  proposed_prompt text
+  change_description text
+  expected_improvement text
+  safety_status varchar [note: "pending | passed | failed | error"]
+  bedrock_guardrail_result text [note: "JSON"]
+  vertexai_safety_result text [note: "JSON"]
+  review_status varchar [note: "pending | approved | rejected | deployed"]
+  reviewed_by varchar
+  reviewed_at varchar
+  review_notes text
+  created_at varchar [not null]
+  model_id varchar
+  generation_tokens int
+
+  indexes {
+    (prompt_name, created_at) [name: "prompt_name-created_at-index", note: "GSI"]
+    (review_status, created_at) [name: "review_status-created_at-index", note: "GSI"]
+  }
+}
+
 // ── Redis Data Structures ───────────────────────────
 
 // Sorted Sets: facts:{entity}
@@ -69,6 +192,14 @@ Table memory_store {
 // Value: JSON (arbitrary memory value)
 // TTL: REDIS_CACHE_TTL
 
+// Key-Value: prompt_cache:{provider}:{prompt_name}
+// Value: Prompt template content (string)
+// TTL: 3600s (1 hour)
+
+// Sorted Sets: quality:{prompt_name}
+// Score: Unix timestamp
+// Value: JSON { relevancy_score, faithfulness_score, hallucination_score, confidence_score, timestamp }
+
 // ── OpenSearch Index ────────────────────────────────
 
 // Index: knowledge_base
@@ -80,3 +211,8 @@ Table memory_store {
 // ── Relationships ───────────────────────────────────
 
 Ref: agent_sessions.session_id - langgraph_checkpoints.thread_id
+Ref: agent_sessions.session_id - conversation_costs.session_id
+Ref: agent_sessions.user_id > users.user_id
+Ref: agent_sessions.session_id - evaluation_records.session_id
+Ref: evaluation_records.user_id > users.user_id
+Ref: analysis_reports.report_id < prompt_proposals.report_id

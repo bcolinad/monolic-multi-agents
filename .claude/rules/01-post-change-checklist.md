@@ -107,6 +107,30 @@ After any code modification, check whether `README.md` and/or files in `docs/` n
 | Data stores, tables, indexes, or Redis keys | `docs/db-schema.dbml` — DBML schema |
 | DB schema (DynamoDB, OpenSearch mappings) | `docs/db-schema.dbml` + run `make migrate-create` for Alembic migration |
 
+### postman/
+
+| What Changed | File to Update |
+|---|---|
+| API endpoints (added/removed/renamed) | `postman/research-analyst-agent.postman_collection.json` — add/remove/rename requests |
+| Request/response schemas (fields, types, validation) | `postman/research-analyst-agent.postman_collection.json` — update request body, headers, and example responses |
+| URL paths, query params, or path params | `postman/research-analyst-agent.postman_collection.json` — update request URLs and params |
+| Auth mechanism changes | `postman/research-analyst-agent.postman_collection.json` — update auth config in collection or requests |
+| New env vars needed for API calls | `postman/research-analyst-agent.postman_environment.json` — add new variables |
+| Base URL or port changes | `postman/research-analyst-agent.postman_environment.json` — update `base_url` variable |
+
+### .env.example and .env
+
+**ALWAYS keep `.env.example` in sync with actual environment variables used by the application.** When any code change introduces, renames, or removes an environment variable:
+
+| What Changed | Action |
+|---|---|
+| New env var read in code (`os.getenv`, `config.py`, Pydantic `Settings`) | Add it to `.env.example` with a sensible default or placeholder, grouped under the correct section |
+| Env var renamed | Update the name in `.env.example` (and remind the user to update their `.env`) |
+| Env var removed from code | Remove it from `.env.example` |
+| Default value changed in code | Update the default in `.env.example` to match |
+
+**Important:** After updating `.env.example`, remind the user to sync their local `.env` file with any new or renamed variables.
+
 ### Auto-generated docs
 
 | What Changed | Verification |

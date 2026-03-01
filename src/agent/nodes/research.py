@@ -70,6 +70,8 @@ async def research(state: AgentState) -> dict[str, Any]:
             client_type=client_type,
             model_id=model_id,
             fallback_model_id=fallback_model_id,
+            session_id=state.get("session_id", ""),
+            user_id=state.get("user_id", ""),
         )
         duration_ms = (time.monotonic() - start_time) * 1000
 

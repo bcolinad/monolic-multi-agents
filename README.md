@@ -24,23 +24,30 @@ Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) o
 - **Confidence-aware** — the agent assesses its own confidence and can loop back for more research when information is insufficient
 - **Multi-provider LLM support** — supports AWS Bedrock (Claude Sonnet 4) and Google Vertex AI (Gemini 2.0 Flash) with automatic fallback to a secondary model
 - **Delivery via MCP** — results are sent through Email MCP and Slack MCP (fail-open, errors logged but never block the response)
-- **API security** — API key authentication, per-endpoint rate limiting, security headers, model ID allowlist, and prompt injection defense (OWASP Top 10)
+- **JWT + API key dual authentication** — JWT Bearer token auth with refresh tokens, plus legacy API key fallback; admin user seeded on startup
+- **Cost monitoring** — per-conversation token usage tracking in DynamoDB with atomic counters, configurable pricing per model
+- **Prompt caching** — Anthropic prompt caching on Bedrock for repeated system prompts, reducing input token costs
+- **Content safety** — AWS Bedrock Guardrails (content filters, PII detection/anonymization, denied topics, prompt attack detection) and Vertex AI Safety Filters (harm category blocking)
+- **Cloud prompt management** — cloud-first prompt retrieval (Bedrock Agent / Vertex AI) with Redis cache (1h TTL) and local fallback
+- **API security** — dual authentication, per-endpoint rate limiting, security headers, model ID allowlist, and prompt injection defense (OWASP Top 10)
 - **Full observability** — LangSmith tracing, DeepEval LLM evaluation (with Confident AI dashboard), CloudWatch metrics, OpenTelemetry + Jaeger distributed tracing, and structured JSON logging with token usage and latency tracking
+- **Self-improvement pipeline** — closed-loop system that evaluates agent runs (DeepEval), detects quality trends, generates LLM-driven prompt improvement proposals, validates through safety services, and requires human approval before deployment
+- **Postman collection** — ready-to-import Postman collection with auto-token management for all API endpoints
 
 ## Architecture
 
 ```
-Client → [Auth + Rate Limit + Security Headers] → FastAPI → LangGraph StateGraph ("The Brain")
-                                                                │
+Client → [JWT/API Key Auth + Rate Limit + Security Headers] → FastAPI → LangGraph StateGraph ("The Brain")
+                                                                          │
                         intake → research → retrieve_context → analyze → format_output → deliver
-                                                  │                │
-                                   [search_knowledge_base]   [store_fact]
-                                   [query_temporal_facts]     (map-reduce
-                                   [get_user_context]          for large
-                                                               doc sets)
+                                    │                              │
+                           [Prompt Manager]              [Bedrock Guardrails]
+                           [search_knowledge_base]       [Vertex AI Safety]
+                           [query_temporal_facts]        [Cost Tracker → DynamoDB]
+                           [get_user_context]            [store_fact]
 ```
 
-1. **Middleware** — API key auth, per-endpoint rate limiting, security response headers
+1. **Middleware** — JWT Bearer + API key dual auth, per-endpoint rate limiting, security response headers
 2. **intake** — validates and extracts the research topic
 3. **research** — the configured LLM plans search queries, entities, and time ranges (supports Bedrock and Vertex AI with automatic fallback)
 4. **retrieve_context** — calls 3 tools in parallel: OpenSearch k-NN, Redis sorted sets, user context cache
@@ -65,10 +72,17 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 |------|-------|---------------|
 | Conversation state | DynamoDB (checkpointer) | LangGraph native |
 | Cross-session memory | DynamoDB (LangMem) | Namespace + key |
+| User accounts | DynamoDB (users) | PK: user_id, GSI: email |
+| Conversation costs | DynamoDB (conversation_costs) | PK: session_id, atomic counters |
 | Document embeddings | OpenSearch (k-NN) | Similarity search |
 | Temporal facts | Redis sorted sets | ZRANGEBYSCORE |
 | Fact audit trail | Redis Streams | Append-only |
 | Cache / rate limits | Redis | TTL-based |
+| Prompt cache | Redis | TTL 1h |
+| Evaluation records | DynamoDB | Per-run DeepEval scores |
+| Analysis reports | DynamoDB | Aggregated quality trends |
+| Prompt proposals | DynamoDB | LLM-generated improvements |
+| Quality snapshots | Redis sorted sets | Time-series quality data |
 
 > Full diagram: [`docs/architecture.md`](docs/architecture.md) (render at [eraser.io](https://app.eraser.io))
 > Database schema: [`docs/db-schema.dbml`](docs/db-schema.dbml) (render at [dbdiagram.io](https://dbdiagram.io))
@@ -82,7 +96,9 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 | Orchestration | LangGraph (StateGraph) |
 | Abstraction | LangChain (`langchain_core`, `langchain_aws`, `langchain_google_genai`) |
 | API | FastAPI + Pydantic v2 |
-| API Security | API key auth + slowapi rate limiting + security headers |
+| Authentication | JWT (PyJWT + bcrypt) + API key dual auth |
+| Content Safety | Bedrock Guardrails + Vertex AI Safety Filters |
+| API Security | Dual auth + slowapi rate limiting + security headers |
 | Database | DynamoDB, OpenSearch Serverless, Redis |
 | Observability | LangSmith + DeepEval + Confident AI + CloudWatch + OpenTelemetry + Jaeger + structlog |
 | Package Manager | uv |
@@ -133,7 +149,12 @@ cp .env.example .env
 | `REDIS_URL` | Redis connection string | Yes |
 | `OPENSEARCH_ENDPOINT` | OpenSearch cluster endpoint | Yes |
 | `OPENSEARCH_PASSWORD` | OpenSearch password (hardcoded defaults rejected in production) | Yes |
-| `API_KEY` | API key for `X-API-Key` header auth; empty = auth disabled | Production |
+| `JWT_SECRET_KEY` | JWT signing secret (min 32 chars in production) | Production |
+| `ADMIN_EMAIL` | Admin user email seeded on startup | No |
+| `ADMIN_PASSWORD` | Admin user password seeded on startup | No |
+| `API_KEY` | API key for `X-API-Key` header auth (fallback to JWT) | Optional |
+| `COST_PRICING_CONFIG_RAW` | Pipe-separated pricing per model (see `.env`) | No |
+| `BEDROCK_GUARDRAIL_ID` | Bedrock guardrail ID for content safety | No |
 | `API_RATE_LIMIT_RESEARCH` | Max research requests per minute per IP (default: 10) | No |
 | `API_RATE_LIMIT_MODELS` | Max model-list requests per minute per IP (default: 30) | No |
 | `ALLOWED_MODEL_IDS` | Pipe-separated model ID allowlist (e.g. `model-a\|model-b`); empty = allow all | No |
@@ -142,6 +163,9 @@ cp .env.example .env
 | `GOOGLE_CREDENTIALS_FILE` | Path to Google service-account JSON key | If using Vertex AI |
 | `GOOGLE_PROJECT` | Google Cloud project for Vertex AI | If using Vertex AI |
 | `GOOGLE_LOCATION` | Vertex AI region (default: `us-central1`) | No |
+| `SELF_IMPROVEMENT_ENABLED` | Enable background evaluation pipeline (default: `false`) | No |
+| `SELF_IMPROVEMENT_EVAL_SAMPLE_RATE` | Fraction of runs to evaluate (default: `0.1`) | No |
+| `API_RATE_LIMIT_SELF_IMPROVEMENT` | Max self-improvement requests/min (default: `20`) | No |
 
 > **Note:** The LLM model ID is passed in the API request body (`llm_client_model_id` field), not via environment variables. Use `GET /api/v1/models` to list available models. An optional `llm_client_model_fallback_id` enables automatic fallback when the primary model is unavailable.
 
@@ -149,12 +173,27 @@ See [`.env.example`](.env.example) for all available variables.
 
 ## Usage
 
+### Authenticate
+
+```bash
+# Login to get JWT tokens
+curl -X POST http://localhost:8000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "admin@example.com", "password": "changeme"}'
+# → {"access_token": "...", "refresh_token": "...", "token_type": "bearer"}
+
+# Refresh tokens
+curl -X POST http://localhost:8000/api/v1/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d '{"refresh_token": "<refresh_token>"}'
+```
+
 ### Submit a Research Query
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/research \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: $API_KEY" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{
     "query": "What are the latest developments in quantum computing?",
     "user_id": "user-123",
@@ -165,7 +204,11 @@ curl -X POST http://localhost:8000/api/v1/research \
   }'
 ```
 
-> The `X-API-Key` header is required when `API_KEY` is configured. Omit it in local development if `API_KEY` is unset.
+> Use `Authorization: Bearer <token>` (preferred) or `X-API-Key` header. In local development with no auth configured, both are optional.
+
+### Postman
+
+Import the collection and environment from the `postman/` directory for a pre-configured API testing experience with auto-token management.
 
 ### Response
 
@@ -204,11 +247,25 @@ The agent returns a structured `AnalysisResult`:
 
 ### API Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/api/v1/research` | Submit a research query |
-| `GET` | `/api/v1/models` | List available LLM models |
-| `GET` | `/health` | Health check |
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `POST` | `/api/v1/auth/login` | Public | Authenticate and receive JWT tokens |
+| `POST` | `/api/v1/auth/refresh` | Public | Refresh JWT tokens |
+| `POST` | `/api/v1/research` | Required | Submit a research query |
+| `GET` | `/api/v1/models` | Required | List available LLM models |
+| `GET` | `/health` | Public | Health check |
+| `GET` | `/api/v1/self-improvement/evaluations` | Required | List evaluation records |
+| `GET` | `/api/v1/self-improvement/evaluations/{id}` | Required | Get evaluation by ID |
+| `POST` | `/api/v1/self-improvement/evaluations/trigger` | Required | Trigger evaluation for session |
+| `POST` | `/api/v1/self-improvement/analysis/reports` | Required | Generate analysis report |
+| `GET` | `/api/v1/self-improvement/analysis/reports` | Required | List analysis reports |
+| `GET` | `/api/v1/self-improvement/analysis/reports/{id}` | Required | Get report by ID |
+| `GET` | `/api/v1/self-improvement/analysis/quality-history` | Required | Quality metrics over time |
+| `POST` | `/api/v1/self-improvement/proposals` | Required | Generate prompt proposal |
+| `GET` | `/api/v1/self-improvement/proposals` | Required | List proposals |
+| `GET` | `/api/v1/self-improvement/proposals/{id}` | Required | Get proposal with full diff |
+| `POST` | `/api/v1/self-improvement/proposals/{id}/review` | Required | Approve/reject proposal |
+| `POST` | `/api/v1/self-improvement/proposals/{id}/revalidate-safety` | Required | Re-run safety validation |
 
 ## Development
 
@@ -264,19 +321,28 @@ src/
     nodes/                  # Graph nodes (intake, research, analyze, ...)
     tools/                  # Agent tools (search, query, store, context)
   api/
-    routes/                 # FastAPI route handlers (research, models, health)
-    schemas/                # Request/response Pydantic models
+    auth/                   # JWT authentication (passwords, jwt_handler, repository, dependencies)
+    routes/                 # FastAPI route handlers (auth, research, models, health)
+    schemas/                # Request/response Pydantic models (incl. auth schemas)
     middleware/
-      auth.py               # API key authentication (X-API-Key header)
+      auth.py               # API key + JWT Bearer middleware
       rate_limiter.py        # slowapi rate limiter (per-endpoint limits)
       security_headers.py    # Response security headers (OWASP)
       error_handler.py       # Structured error handling
   memory/                   # DynamoDB checkpointer, memory store
   integrations/
-    bedrock.py              # AWS Bedrock client
-    llm.py                  # Multi-provider LLM abstraction (invoke, fallback, allowlist)
+    llm.py                  # Multi-provider LLM abstraction (invoke, fallback, allowlist, guardrails, safety)
+    cost_tracker.py         # Per-conversation token usage and cost tracking (DynamoDB)
+    guardrails.py           # AWS Bedrock Guardrails (content filters, PII, denied topics)
+    prompt_caching.py       # Anthropic prompt caching on Bedrock
+    prompt_management.py    # Cloud prompt management (Bedrock/Vertex AI → Redis → local fallback)
+  self_improvement/         # Self-improvement pipeline
+    evaluation/             # DeepEval metrics, DynamoDB persistence, LangSmith feedback
+    analysis/               # Pattern detection, quality tracking (Redis), report generation
+    prompts/                # Proposal generation (LLM), safety validation, human review
   observability/            # Logging, tracing, metrics
 tests/                      # Unit, integration, e2e, regression, evals
+postman/                    # Postman collection + environment
 docs/
   architecture.md           # Eraser.io diagram-as-code
   db-schema.dbml            # dbdiagram.io schema
@@ -287,13 +353,15 @@ The API implements several OWASP Top 10 security controls:
 
 | Control | Implementation |
 |---------|---------------|
-| **Authentication** | API key via `X-API-Key` header (`hmac.compare_digest` for constant-time comparison) |
+| **Authentication** | JWT Bearer tokens (PyJWT + bcrypt) with refresh rotation; API key fallback (`hmac.compare_digest`) |
+| **Content Safety** | Bedrock Guardrails (content filters, PII anonymization, denied topics); Vertex AI Safety Filters |
 | **Rate Limiting** | Per-endpoint limits via slowapi (10/min research, 30/min models) |
 | **Security Headers** | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, HSTS (production) |
 | **Model Allowlist** | `ALLOWED_MODEL_IDS` restricts which LLM models callers can use |
 | **Input Validation** | `max_iterations` capped at 5, query length bounded |
-| **Prompt Injection Defense** | System prompts instruct the LLM to treat user input as data only |
-| **Secrets Hardening** | Default OpenSearch password rejected in production; `API_KEY` required in production |
+| **Prompt Injection Defense** | System prompts + Bedrock prompt attack filter (HIGH strength) |
+| **Secrets Hardening** | `JWT_SECRET_KEY` min 32 chars in production; default OpenSearch password rejected |
+| **Cost Monitoring** | Per-conversation token usage and cost tracking in DynamoDB |
 | **Swagger in Production** | `/docs` and `/redoc` disabled when `APP_ENV=production` |
 
 ## Documentation

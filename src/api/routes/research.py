@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
+import random
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import Request
 from ulid import ULID
 
 from src.agent.graph import build_graph
+from src.api.auth.dependencies import get_current_user
 from src.api.middleware.rate_limiter import limiter
 from src.api.schemas.research import ErrorResponse, ResearchRequest, ResearchResponse
-from src.config import get_settings
+from src.config import Settings, get_settings
 from src.core.exceptions import AgentBaseError
 from src.observability.otel_metrics import agent_active_runs, agent_error_count, agent_run_count
 
@@ -34,7 +37,9 @@ router = APIRouter(prefix="/api/v1", tags=["research"])
     },
 )
 @limiter.limit(lambda: f"{get_settings().api_rate_limit_research}/minute")
-async def submit_research(request: Request, body: ResearchRequest) -> ResearchResponse:
+async def submit_research(
+    request: Request, body: ResearchRequest, user: dict[str, Any] = Depends(get_current_user)
+) -> ResearchResponse:
     """Submit a research query and return the analysis result.
 
     Args:
@@ -87,6 +92,19 @@ async def submit_research(request: Request, body: ResearchRequest) -> ResearchRe
 
         log.info("research_complete", confidence=result.get("confidence", 0))
 
+        # Fire-and-forget background evaluation
+        settings = get_settings()
+        if (
+            settings.self_improvement_enabled
+            and random.random() < settings.self_improvement_eval_sample_rate  # noqa: S311
+        ):
+            background_tasks: set[asyncio.Task[None]] = set()
+            task = asyncio.create_task(
+                _evaluate_run_background(session_id, body, final_state, settings)
+            )
+            background_tasks.add(task)
+            task.add_done_callback(background_tasks.discard)
+
         return ResearchResponse(
             session_id=session_id,
             summary=result.get("summary", ""),
@@ -110,3 +128,27 @@ async def submit_research(request: Request, body: ResearchRequest) -> ResearchRe
         ) from exc
     finally:
         agent_active_runs.add(-1)
+
+
+async def _evaluate_run_background(
+    session_id: str,
+    body: ResearchRequest,
+    final_state: dict[str, Any],
+    settings: Settings,
+) -> None:
+    """Run evaluation in the background — never propagate exceptions."""
+    try:
+        from src.self_improvement.evaluation.evaluator import evaluate_run
+
+        await evaluate_run(
+            session_id=session_id,
+            user_id=body.user_id,
+            query=body.query,
+            topic=final_state.get("topic", ""),
+            model_id=body.llm_client_model_id,
+            provider=body.llm_client_type,
+            final_state=final_state,
+            settings=settings,
+        )
+    except Exception as exc:
+        logger.warning("background_evaluation_failed", session_id=session_id, error=str(exc))

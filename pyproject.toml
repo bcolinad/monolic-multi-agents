@@ -43,15 +43,21 @@ dependencies = [
     "slowapi>=0.1.9",
     # HTTP client
     "httpx>=0.28.0",
+    # Authentication
+    "PyJWT>=2.9.0",
+    "bcrypt>=4.2.0",
     # Utilities
     "python-ulid>=3.0.0",
     "moto>=5.1.21",
-    "vertexai>=1.71.1",
+    "google-cloud-aiplatform>=1.71.1",
+    "google-cloud-storage>=3.0.0",
 ]
 
 [project.optional-dependencies]
 vertexai = [
     "langchain-google-genai>=2.0.0",
+    "google-genai>=1.0.0",
+    "google-cloud-aiplatform>=1.130.0",
 ]
 dev = [
     # Testing
@@ -115,7 +121,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["S101", "S106", "T20", "SIM117"]
+"tests/**/*.py" = ["S101", "S105", "S106", "T20", "SIM117"]
+"scripts/**/*.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src"]
@@ -139,6 +146,8 @@ module = [
     "langgraph.*",
     "langgraph_checkpoint.*",
     "langchain_google_genai.*",
+    "jwt.*",
+    "bcrypt.*",
     "langmem.*",
     "langsmith.*",
     "slowapi.*",
