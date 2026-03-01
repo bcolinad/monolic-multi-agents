@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 from typing import Any
 
 import structlog
@@ -17,6 +18,8 @@ from src.api.middleware.rate_limiter import limiter
 from src.api.schemas.research import ErrorResponse, ResearchRequest, ResearchResponse
 from src.config import Settings, get_settings
 from src.core.exceptions import AgentBaseError
+from src.integrations.cost_tracker import update_session_latency
+from src.memory.checkpointer import save_session_metadata, save_session_result, update_session_status
 from src.observability.otel_metrics import agent_active_runs, agent_error_count, agent_run_count
 
 logger = structlog.get_logger(__name__)
@@ -52,7 +55,7 @@ async def submit_research(
     session_id = str(ULID())
     log = logger.bind(
         session_id=session_id,
-        user_id=body.user_id,
+        user_id=user["user_id"],
         query=body.query[:100],
     )
     log.info("research_request_received")
@@ -60,10 +63,18 @@ async def submit_research(
     agent_run_count.add(1, {"endpoint": "/api/v1/research"})
     agent_active_runs.add(1)
     try:
+        await save_session_metadata(
+            session_id=session_id,
+            user_id=user["user_id"],
+            query=body.query,
+            llm_client_type=body.llm_client_type,
+            llm_client_model_id=body.llm_client_model_id,
+        )
+
         graph = build_graph()
         initial_state: dict[str, Any] = {
             "query": body.query,
-            "user_id": body.user_id,
+            "user_id": user["user_id"],
             "session_id": session_id,
             "llm_client_type": body.llm_client_type,
             "llm_client_model_id": body.llm_client_model_id,
@@ -83,14 +94,22 @@ async def submit_research(
             "max_iterations": body.max_iterations,
         }
 
+        start_time = time.monotonic()
         final_state = await graph.ainvoke(initial_state)
+        latency_ms = int((time.monotonic() - start_time) * 1000)
 
         result = final_state.get("result", {})
 
         if final_state.get("error"):
             log.warning("research_completed_with_error", error=final_state["error"])
+            await update_session_status(session_id, "failed", latency_ms=latency_ms)
+        else:
+            await update_session_status(session_id, "completed", latency_ms=latency_ms)
+            await save_session_result(session_id, result)
 
-        log.info("research_complete", confidence=result.get("confidence", 0))
+        update_session_latency(session_id, latency_ms)
+
+        log.info("research_complete", confidence=result.get("confidence", 0), latency_ms=latency_ms)
 
         # Fire-and-forget background evaluation
         settings = get_settings()
@@ -100,7 +119,7 @@ async def submit_research(
         ):
             background_tasks: set[asyncio.Task[None]] = set()
             task = asyncio.create_task(
-                _evaluate_run_background(session_id, body, final_state, settings)
+                _evaluate_run_background(session_id, user["user_id"], body, final_state, settings)
             )
             background_tasks.add(task)
             task.add_done_callback(background_tasks.discard)
@@ -118,10 +137,12 @@ async def submit_research(
     except AgentBaseError as exc:
         log.error("research_agent_error", error=str(exc), code=exc.code)
         agent_error_count.add(1, {"error.code": exc.code})
+        await update_session_status(session_id, "failed")
         raise HTTPException(status_code=500, detail=exc.to_dict()) from exc
     except Exception as exc:
         log.error("research_unexpected_error", error=str(exc))
         agent_error_count.add(1, {"error.code": "INTERNAL_ERROR"})
+        await update_session_status(session_id, "failed")
         raise HTTPException(
             status_code=500,
             detail={"error": "Internal server error", "code": "INTERNAL_ERROR", "detail": None},
@@ -132,6 +153,7 @@ async def submit_research(
 
 async def _evaluate_run_background(
     session_id: str,
+    user_id: str,
     body: ResearchRequest,
     final_state: dict[str, Any],
     settings: Settings,
@@ -142,7 +164,7 @@ async def _evaluate_run_background(
 
         await evaluate_run(
             session_id=session_id,
-            user_id=body.user_id,
+            user_id=user_id,
             query=body.query,
             topic=final_state.get("topic", ""),
             model_id=body.llm_client_model_id,

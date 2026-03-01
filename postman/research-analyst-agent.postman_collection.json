@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Research Analyst Agent",
-    "description": "API collection for the Research Analyst Agent — includes authentication, research queries, model listing, and health checks.",
+    "description": "API collection for the Research Analyst Agent — includes authentication, research queries, conversation history, cost history, model listing, and health checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -151,12 +151,233 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"user_id\": \"user-123\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\"\n}"
+              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/v1/research",
               "host": ["{{base_url}}"],
               "path": ["api", "v1", "research"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conversations",
+      "description": "List, view, and delete past research conversations.",
+      "item": [
+        {
+          "name": "List Conversations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/conversations?limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "conversations"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "start_time",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "end_time",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.test('Has session_id', function () {",
+                  "        pm.expect(data.session_id).to.be.a('string');",
+                  "    });",
+                  "    pm.test('Has LLM metadata fields', function () {",
+                  "        pm.expect(data).to.have.property('llm_client_type');",
+                  "        pm.expect(data).to.have.property('llm_client_model_id');",
+                  "    });",
+                  "    pm.test('Has result field', function () {",
+                  "        pm.expect(data).to.have.property('result');",
+                  "        if (data.result !== null) {",
+                  "            pm.expect(data.result).to.have.property('summary');",
+                  "            pm.expect(data.result).to.have.property('confidence');",
+                  "            pm.expect(data.result).to.have.property('key_findings');",
+                  "        }",
+                  "    });",
+                  "    pm.test('Has cost field', function () {",
+                  "        pm.expect(data).to.have.property('cost');",
+                  "        if (data.cost !== null) {",
+                  "            pm.expect(data.cost).to.have.property('input_tokens');",
+                  "            pm.expect(data.cost).to.have.property('output_tokens');",
+                  "            pm.expect(data.cost).to.have.property('total_cost');",
+                  "            pm.expect(data.cost).to.have.property('invocation_count');",
+                  "        }",
+                  "    });",
+                  "    pm.test('Has latency_ms field', function () {",
+                  "        pm.expect(data).to.have.property('latency_ms');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/conversations/{{session_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "conversations", "{{session_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Conversation",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/conversations/{{session_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "conversations", "{{session_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Costs",
+      "description": "View cost history and usage summaries.",
+      "item": [
+        {
+          "name": "List Costs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/costs?limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "costs"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "start_time",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "end_time",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Cost Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/costs/summary",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "costs", "summary"],
+              "query": [
+                {
+                  "key": "start_time",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "end_time",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Session Cost",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.test('Has cost fields', function () {",
+                  "        pm.expect(data).to.have.property('session_id');",
+                  "        pm.expect(data).to.have.property('input_tokens');",
+                  "        pm.expect(data).to.have.property('output_tokens');",
+                  "        pm.expect(data).to.have.property('total_cost');",
+                  "        pm.expect(data).to.have.property('invocation_count');",
+                  "    });",
+                  "    pm.test('Has latency_ms field', function () {",
+                  "        pm.expect(data).to.have.property('latency_ms');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/costs/{{session_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "costs", "{{session_id}}"]
             }
           }
         }

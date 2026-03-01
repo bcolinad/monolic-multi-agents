@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     redis_stream_name: str = "fact_audit"
     redis_cache_ttl: int = 3600
     redis_jwt_blacklist_prefix: str = "jwt_blacklist:"
+    redis_session_prefix: str = "session:"
 
     # ── LangSmith ───────────────────────────────────
     langsmith_api_key: str = ""

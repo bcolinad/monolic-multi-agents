@@ -8,6 +8,10 @@ Table agent_sessions {
   user_id varchar [not null]
   query text [not null]
   status varchar [not null, note: "in_progress | completed | failed"]
+  llm_client_type varchar [note: "LLM provider (e.g. bedrock, vertexai)"]
+  llm_client_model_id varchar [note: "Model ID used for the session"]
+  result text [note: "JSON — AnalysisResult dict (summary, key_findings, confidence, etc.)"]
+  latency_ms int [note: "End-to-end research execution time in milliseconds"]
   created_at varchar [not null, note: "Unix timestamp"]
   updated_at varchar [not null, note: "Unix timestamp"]
 
@@ -72,6 +76,7 @@ Table conversation_costs {
   output_tokens int [not null, note: "Atomic ADD counter"]
   total_cost varchar [not null, note: "USD, atomic ADD"]
   invocation_count int [not null, note: "Atomic ADD counter"]
+  latency_ms int [note: "End-to-end research execution time in milliseconds"]
   created_at varchar [not null, note: "Unix timestamp"]
   updated_at varchar [not null, note: "Unix timestamp"]
 
@@ -183,6 +188,10 @@ Table prompt_proposals {
 
 // Streams: fact_audit
 // Fields: entity, attribute, value, recorded_at, action
+
+// Hash: session:{user_id}
+// Fields: user_id, email, login_at, last_active_at
+// TTL: jwt_access_token_expire_minutes * 60
 
 // Key-Value: user_context:{user_id}
 // Value: JSON { user_id, preferences, past_queries }

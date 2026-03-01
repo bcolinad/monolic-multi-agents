@@ -172,6 +172,7 @@ markers = [
     "regression: Regression tests (never deleted)",
     "evals: LLM evaluation tests via DeepEval",
 ]
+addopts = "-m 'not evals'"
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]

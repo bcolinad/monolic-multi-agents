@@ -19,6 +19,8 @@ from src.api.middleware.error_handler import register_error_handlers
 from src.api.middleware.rate_limiter import limiter
 from src.api.middleware.security_headers import SecurityHeadersMiddleware
 from src.api.routes.auth import router as auth_router
+from src.api.routes.conversations import router as conversations_router
+from src.api.routes.costs import router as costs_router
 from src.api.routes.health import router as health_router
 from src.api.routes.models import router as models_router
 from src.api.routes.research import router as research_router
@@ -114,3 +116,5 @@ app.include_router(auth_router)
 app.include_router(research_router, dependencies=_auth_deps)
 app.include_router(models_router, dependencies=_auth_deps)
 app.include_router(self_improvement_router, dependencies=_auth_deps)
+app.include_router(conversations_router, dependencies=_auth_deps)
+app.include_router(costs_router, dependencies=_auth_deps)

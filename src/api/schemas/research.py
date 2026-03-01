@@ -16,7 +16,6 @@ class ResearchRequest(BaseModel):
             "examples": [
                 {
                     "query": "What are the latest developments in quantum computing?",
-                    "user_id": "user-123",
                     "max_iterations": 3,
                     "llm_client_type": "bedrock",
                     "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
@@ -30,10 +29,6 @@ class ResearchRequest(BaseModel):
         min_length=1,
         max_length=5000,
         description="The research query to analyze",
-    )
-    user_id: str = Field(
-        default="anonymous",
-        description="User identifier for personalization",
     )
     max_iterations: int = Field(
         default=3,

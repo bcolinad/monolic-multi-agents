@@ -16,6 +16,7 @@ from src.api.auth.jwt_handler import (
 )
 from src.api.auth.passwords import verify_password
 from src.api.auth.repository import get_user_by_email
+from src.api.auth.session import create_session, destroy_session, touch_session
 from src.api.schemas.auth import LoginRequest, LogoutResponse, RefreshRequest, TokenResponse
 from src.core.exceptions import AuthenticationError
 
@@ -51,6 +52,8 @@ async def login(body: LoginRequest) -> TokenResponse:
     access_token = create_access_token(user["user_id"], user["email"])
     refresh_token = create_refresh_token(user["user_id"], user["email"])
 
+    await create_session(user["user_id"], user["email"])
+
     logger.info("login_success", user_id=user["user_id"])
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
@@ -85,6 +88,8 @@ async def refresh(body: RefreshRequest) -> TokenResponse:
 
     access_token = create_access_token(user_id, email)
     refresh_token = create_refresh_token(user_id, email)
+
+    await touch_session(user_id)
 
     logger.info("token_refreshed", user_id=user_id)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
@@ -134,5 +139,9 @@ async def logout(
 
     await blacklist_token(jti, remaining_ttl)
 
-    logger.info("logout_success", user_id=payload.get("sub"))
+    user_id = payload.get("sub", "")
+    if user_id:
+        await destroy_session(user_id)
+
+    logger.info("logout_success", user_id=user_id)
     return LogoutResponse(message="Logged out successfully")

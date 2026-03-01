@@ -44,15 +44,14 @@ router = APIRouter(prefix="/api/v1/self-improvement", tags=["self-improvement"])
 async def list_evaluations(
     request: Request,
     user: dict[str, Any] = Depends(get_current_user),
-    user_id: str | None = Query(default=None),
     start_time: str | None = Query(default=None),
     end_time: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> EvaluationListResponse:
-    """List evaluation records with optional filters."""
+    """List evaluation records for the authenticated user."""
     from src.self_improvement.evaluation.repository import list_evaluations as _list
 
-    items = _list(user_id=user_id, start_time=start_time, end_time=end_time, limit=limit)
+    items = _list(user_id=user["user_id"], start_time=start_time, end_time=end_time, limit=limit)
     return EvaluationListResponse(
         evaluations=[EvaluationResponse(**item) for item in items],
         count=len(items),

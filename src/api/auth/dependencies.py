@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from src.api.auth.jwt_handler import decode_token
+from src.api.auth.session import touch_session
 from src.config import get_settings
 from src.core.exceptions import AuthenticationError
 
@@ -58,6 +59,10 @@ async def get_current_user(
             payload = await decode_token(credentials.credentials)
             user = {"user_id": payload["sub"], "email": payload.get("email", "")}
             request.state.current_user = user
+            try:
+                await touch_session(user["user_id"])
+            except Exception:
+                logger.debug("session_touch_failed", user_id=user["user_id"])
             return user
         except AuthenticationError as exc:
             raise HTTPException(status_code=401, detail=exc.to_dict()) from exc
