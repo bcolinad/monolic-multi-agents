@@ -46,6 +46,7 @@ dependencies = [
     # Utilities
     "python-ulid>=3.0.0",
     "moto>=5.1.21",
+    "vertexai>=1.71.1",
 ]
 
 [project.optional-dependencies]
