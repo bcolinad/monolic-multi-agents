@@ -16,6 +16,7 @@ class TestAgentState:
             "topic",
             "user_id",
             "session_id",
+            "llm_client_model_fallback_id",
             "retrieved_context",
             "temporal_facts",
             "user_context",

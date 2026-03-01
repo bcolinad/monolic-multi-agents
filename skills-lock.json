@@ -16,6 +16,11 @@
       "sourceType": "github",
       "computedHash": "c931a8c22160e8925400778fcb2266b5d1df762f3052edba65f72479f79f2d6c"
     },
+    "deepeval": {
+      "source": "sammcj/agentic-coding",
+      "sourceType": "github",
+      "computedHash": "5bbadd7e76a3814197608f2a88c7797190aec5b62ddcf9fe8224abf5dd35a284"
+    },
     "docker-expert": {
       "source": "sickn33/antigravity-awesome-skills",
       "sourceType": "github",
@@ -30,6 +35,11 @@
       "source": "wshobson/agents",
       "sourceType": "github",
       "computedHash": "7a28cb13b9fa427ae39c943ceb25d81f8135f848e1a1d434dc86a75926f51035"
+    },
+    "owasp-top-10": {
+      "source": "nickcrew/claude-ctx-plugin",
+      "sourceType": "github",
+      "computedHash": "350e6daee9f2053c8994b063e8d07e4252284dfae68f4a5286f9d7707e7982f6"
     },
     "prompt-engineering-patterns": {
       "source": "wshobson/agents",
@@ -75,6 +85,11 @@
       "source": "wshobson/agents",
       "sourceType": "github",
       "computedHash": "2f4f560964af8ecad4d54666c044baa54671d0abd1136c848b539befe24db170"
+    },
+    "python-refactor": {
+      "source": "acaprino/alfio-claude-plugins",
+      "sourceType": "github",
+      "computedHash": "eccd79a807bf0589b796629aed1aa1afee766642ef64f57b5492d2c31533b307"
     },
     "python-resilience": {
       "source": "wshobson/agents",

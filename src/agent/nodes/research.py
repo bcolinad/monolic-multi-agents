@@ -17,7 +17,7 @@ from src.agent.prompts import RESEARCH_PROMPT
 from src.agent.state import AgentState
 from src.agent.utils import strip_markdown_fences
 from src.core.exceptions import LLMProviderError
-from src.integrations.llm import get_llm_for_provider
+from src.integrations.llm import invoke_llm_with_fallback
 from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
@@ -32,10 +32,7 @@ def _build_feedback_section(state: AgentState) -> str:
     feedback = state.get("analysis_feedback", "")
     if not feedback:
         return ""
-    return (
-        "\n\nPrevious analysis feedback — address these gaps in your new research plan:\n"
-        f"{feedback}"
-    )
+    return f"\n\nPrevious analysis feedback — address these gaps in your new research plan:\n{feedback}"
 
 
 @traced_node("research")
@@ -65,10 +62,15 @@ async def research(state: AgentState) -> dict[str, Any]:
     topic = state.get("topic", "")
 
     try:
-        llm = get_llm_for_provider(client_type, model_id)
-        chain = RESEARCH_PROMPT | llm
         feedback_section = _build_feedback_section(state)
-        response = await chain.ainvoke({"topic": topic, "feedback_section": feedback_section})
+        fallback_model_id = state.get("llm_client_model_fallback_id")
+        response = await invoke_llm_with_fallback(
+            prompt=RESEARCH_PROMPT,
+            invoke_kwargs={"topic": topic, "feedback_section": feedback_section},
+            client_type=client_type,
+            model_id=model_id,
+            fallback_model_id=fallback_model_id,
+        )
         duration_ms = (time.monotonic() - start_time) * 1000
 
         raw_content = response.content if isinstance(response.content, str) else str(response.content)

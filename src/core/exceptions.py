@@ -1,7 +1,7 @@
 """Exception hierarchy for the Research Analyst Agent.
 
 Base: AgentBaseError
-Subclasses: ResearchError, MemoryError, MCPError, BedrockError, ValidationError
+Subclasses: ResearchError, MemoryError, MCPError, LLMProviderError, BedrockError, ValidationError
 
 All exceptions carry structured context for JSON API responses.
 """
@@ -79,7 +79,19 @@ class MCPError(AgentBaseError):
         super().__init__(message, code, detail)
 
 
-class BedrockError(AgentBaseError):
+class LLMProviderError(AgentBaseError):
+    """Error communicating with an LLM provider (Bedrock, Vertex AI, etc.)."""
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "LLM_PROVIDER_ERROR",
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code, detail)
+
+
+class BedrockError(LLMProviderError):
     """Error communicating with AWS Bedrock."""
 
     def __init__(

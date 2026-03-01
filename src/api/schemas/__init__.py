@@ -3,8 +3,15 @@
 __all__ = [
     "ErrorResponse",
     "HealthResponse",
+    "ModelsResponse",
     "ResearchRequest",
     "ResearchResponse",
 ]
 
-from src.api.schemas.research import ErrorResponse, HealthResponse, ResearchRequest, ResearchResponse
+from src.api.schemas.research import (
+    ErrorResponse,
+    HealthResponse,
+    ModelsResponse,
+    ResearchRequest,
+    ResearchResponse,
+)

@@ -25,6 +25,7 @@ class AgentState(TypedDict):
         session_id: Session identifier for checkpointing.
         llm_client_type: LLM provider ("bedrock" or "vertexai").
         llm_client_model_id: Optional model ID override for the LLM provider.
+        llm_client_model_fallback_id: Optional fallback model ID when primary is unavailable.
         retrieved_context: Documents retrieved from knowledge base.
         temporal_facts: Facts retrieved from temporal store.
         user_context: User preferences and history.
@@ -45,6 +46,7 @@ class AgentState(TypedDict):
     session_id: str
     llm_client_type: str
     llm_client_model_id: str
+    llm_client_model_fallback_id: str | None
     retrieved_context: list[dict[str, Any]]
     temporal_facts: list[dict[str, Any]]
     user_context: dict[str, Any]

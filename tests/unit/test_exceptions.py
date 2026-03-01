@@ -5,6 +5,7 @@ from __future__ import annotations
 from src.core.exceptions import (
     AgentBaseError,
     BedrockError,
+    LLMProviderError,
     MCPError,
     MemoryError,
     ResearchError,
@@ -53,9 +54,16 @@ class TestExceptionHierarchy:
         assert isinstance(exc, AgentBaseError)
         assert exc.code == "MCP_ERROR"
 
-    def test_bedrock_error_is_agent_error(self) -> None:
-        """BedrockError should be a subclass of AgentBaseError."""
+    def test_llm_provider_error_is_agent_error(self) -> None:
+        """LLMProviderError should be a subclass of AgentBaseError."""
+        exc = LLMProviderError("provider failed")
+        assert isinstance(exc, AgentBaseError)
+        assert exc.code == "LLM_PROVIDER_ERROR"
+
+    def test_bedrock_error_is_llm_provider_error(self) -> None:
+        """BedrockError should be a subclass of LLMProviderError."""
         exc = BedrockError("timeout")
+        assert isinstance(exc, LLMProviderError)
         assert isinstance(exc, AgentBaseError)
         assert exc.code == "BEDROCK_ERROR"
 
@@ -71,8 +79,9 @@ class TestExceptionHierarchy:
             ResearchError("a"),
             MemoryError("b"),
             MCPError("c"),
-            BedrockError("d"),
-            ValidationError("e"),
+            LLMProviderError("d"),
+            BedrockError("e"),
+            ValidationError("f"),
         ]
         for exc in errors:
             d = exc.to_dict()

@@ -12,7 +12,7 @@ Single research agent ("The Brain") built with LangChain + LangGraph on AWS Bedr
 - **Web Framework:** FastAPI (async)
 - **LLM Abstraction Layer:** LangChain (`langchain_core`, `langchain_aws`, `langchain_community`)
 - **Agent Orchestration:** LangGraph (StateGraph) — built on top of LangChain
-- **Foundation Model:** AWS Bedrock — Claude Sonnet 4 (`us.anthropic.claude-sonnet-4-20250514`)
+- **Foundation Model:** AWS Bedrock — Claude Sonnet 4 (`us.anthropic.claude-sonnet-4-20250514-v1:0`)
 - **Embeddings:** Amazon Titan Embed v2 (`amazon.titan-embed-text-v2:0`) via LangChain `BedrockEmbeddings`
 
 ### Memory & Data

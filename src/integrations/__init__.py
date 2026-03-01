@@ -1,1 +1,1 @@
-"""External service integrations — Bedrock, OpenSearch, Redis."""
+"""External service integrations — Bedrock, Vertex AI, OpenSearch, Redis."""
