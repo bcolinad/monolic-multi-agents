@@ -37,9 +37,14 @@ def test_settings() -> Settings:
         aws_endpoint_url="http://localhost:4566",
         redis_url="redis://localhost:6379/0",
         opensearch_endpoint="http://localhost:9200",
+        opensearch_password="test-password",
         langsmith_api_key="",
         langsmith_tracing=False,
         otel_enabled=False,
+        api_key="",
+        api_rate_limit_research=10,
+        api_rate_limit_models=30,
+        allowed_model_ids_raw="",
     )
 
 
@@ -206,6 +211,7 @@ def sample_agent_state() -> dict[str, Any]:
         "session_id": "test-session-456",
         "llm_client_type": "bedrock",
         "llm_client_model_id": "",
+        "llm_client_model_fallback_id": None,
         "retrieved_context": [],
         "temporal_facts": [],
         "user_context": {},

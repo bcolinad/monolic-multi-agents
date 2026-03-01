@@ -33,10 +33,19 @@ class Settings(BaseSettings):
     aws_endpoint_url: str | None = None
 
     # ── Bedrock ──────────────────────────────────────
-    bedrock_model_id: str = "us.anthropic.claude-sonnet-4-20250514"
     bedrock_embedding_model_id: str = "amazon.titan-embed-text-v2:0"
     bedrock_max_tokens: int = 4096
     bedrock_temperature: float = Field(default=0.3, ge=0.0, le=1.0)
+    bedrock_endpoint_url: str | None = None
+
+    # ── Google Vertex AI ───────────────────────────────
+    google_credentials_file: str = "google-key.json"
+    google_project: str = ""
+    google_location: str = "us-central1"
+    google_max_tokens: int = 4096
+    google_temperature: float = Field(default=0.3, ge=0.0, le=1.0)
+    google_thinking_budget: int = -1
+    google_request_timeout: int = 120
 
     # ── DynamoDB ─────────────────────────────────────
     dynamodb_sessions_table: str = "agent_sessions"
@@ -48,7 +57,7 @@ class Settings(BaseSettings):
     opensearch_endpoint: str = "http://localhost:9200"
     opensearch_index: str = "knowledge_base"
     opensearch_username: str = "admin"
-    opensearch_password: str = "Admin123!"  # noqa: S105
+    opensearch_password: str = ""
 
     # ── Redis ────────────────────────────────────────
     redis_url: str = "redis://localhost:6379/0"
@@ -73,6 +82,19 @@ class Settings(BaseSettings):
     otel_metric_export_interval_ms: int = 60_000
     otel_trace_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
 
+    # ── API Security ─────────────────────────────────
+    api_key: str = ""
+    api_rate_limit_research: int = 10
+    api_rate_limit_models: int = 30
+    allowed_model_ids_raw: str = ""
+
+    @property
+    def allowed_model_ids(self) -> list[str]:
+        """Parse pipe-separated model ID allowlist."""
+        if not self.allowed_model_ids_raw:
+            return []
+        return [m.strip() for m in self.allowed_model_ids_raw.split("|") if m.strip()]
+
     # ── API Server ───────────────────────────────────
     api_host: str = "0.0.0.0"  # noqa: S104
     api_port: int = 8000
@@ -80,9 +102,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production(self) -> Settings:
-        """Ensure production has required secrets."""
-        if self.app_env == "production" and not self.langsmith_api_key:
-            raise ValueError("LANGSMITH_API_KEY is required in production")
+        """Ensure production has required secrets and no insecure defaults."""
+        if self.app_env == "production":
+            if not self.langsmith_api_key:
+                raise ValueError("LANGSMITH_API_KEY is required in production")
+            if not self.api_key:
+                raise ValueError("API_KEY is required in production")
+            if self.opensearch_password == "Admin123!":  # noqa: S105
+                raise ValueError("OPENSEARCH_PASSWORD must be changed from the default in production")
         return self
 
     @property

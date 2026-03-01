@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +18,9 @@ class ResearchRequest(BaseModel):
                     "query": "What are the latest developments in quantum computing?",
                     "user_id": "user-123",
                     "max_iterations": 3,
+                    "llm_client_type": "bedrock",
+                    "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
                 }
             ]
         }
@@ -35,8 +38,24 @@ class ResearchRequest(BaseModel):
     max_iterations: int = Field(
         default=3,
         ge=1,
-        le=10,
+        le=5,
         description="Maximum research iterations",
+    )
+    llm_client_type: Literal["bedrock", "vertexai"] = Field(
+        default="bedrock",
+        description="LLM provider to use for this research request",
+    )
+    llm_client_model_id: str = Field(
+        min_length=1,
+        description=(
+            "Model ID to use (e.g. 'anthropic.claude-sonnet-4-20250514-v1:0' for Bedrock,"
+            " 'gemini-2.0-flash' for Vertex AI). Use GET /api/v1/models to list available models."
+        ),
+    )
+    llm_client_model_fallback_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Optional fallback model ID if the primary model is unavailable.",
     )
 
 
@@ -84,3 +103,11 @@ class ErrorResponse(BaseModel):
     error: str = Field(description="Error message")
     code: str = Field(description="Machine-readable error code")
     detail: dict[str, Any] | None = Field(default=None, description="Additional error context")
+
+
+class ModelsResponse(BaseModel):
+    """Response body for listing available LLM models."""
+
+    models: dict[str, list[str]] = Field(
+        description="Available models keyed by provider name",
+    )

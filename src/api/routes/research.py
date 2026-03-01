@@ -6,10 +6,13 @@ from typing import Any
 
 import structlog
 from fastapi import APIRouter, HTTPException
+from starlette.requests import Request
 from ulid import ULID
 
 from src.agent.graph import build_graph
+from src.api.middleware.rate_limiter import limiter
 from src.api.schemas.research import ErrorResponse, ResearchRequest, ResearchResponse
+from src.config import get_settings
 from src.core.exceptions import AgentBaseError
 from src.observability.otel_metrics import agent_active_runs, agent_error_count, agent_run_count
 
@@ -30,11 +33,13 @@ router = APIRouter(prefix="/api/v1", tags=["research"])
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def submit_research(request: ResearchRequest) -> ResearchResponse:
+@limiter.limit(lambda: f"{get_settings().api_rate_limit_research}/minute")
+async def submit_research(request: Request, body: ResearchRequest) -> ResearchResponse:
     """Submit a research query and return the analysis result.
 
     Args:
-        request: The research query and parameters.
+        request: The incoming HTTP request (required by slowapi).
+        body: The research query and parameters.
 
     Returns:
         Structured analysis result.
@@ -42,8 +47,8 @@ async def submit_research(request: ResearchRequest) -> ResearchResponse:
     session_id = str(ULID())
     log = logger.bind(
         session_id=session_id,
-        user_id=request.user_id,
-        query=request.query[:100],
+        user_id=body.user_id,
+        query=body.query[:100],
     )
     log.info("research_request_received")
 
@@ -52,11 +57,12 @@ async def submit_research(request: ResearchRequest) -> ResearchResponse:
     try:
         graph = build_graph()
         initial_state: dict[str, Any] = {
-            "query": request.query,
-            "user_id": request.user_id,
+            "query": body.query,
+            "user_id": body.user_id,
             "session_id": session_id,
-            "llm_client_type": request.llm_client_type,
-            "llm_client_model_id": request.llm_client_model_id,
+            "llm_client_type": body.llm_client_type,
+            "llm_client_model_id": body.llm_client_model_id,
+            "llm_client_model_fallback_id": body.llm_client_model_fallback_id,
             "messages": [],
             "topic": "",
             "retrieved_context": [],
@@ -69,7 +75,7 @@ async def submit_research(request: ResearchRequest) -> ResearchResponse:
             "error": None,
             "needs_more_info": False,
             "iteration": 0,
-            "max_iterations": request.max_iterations,
+            "max_iterations": body.max_iterations,
         }
 
         final_state = await graph.ainvoke(initial_state)

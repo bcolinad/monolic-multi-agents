@@ -39,6 +39,8 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "opentelemetry-instrumentation-redis>=0.48b0",
     "opentelemetry-instrumentation-botocore>=0.48b0",
+    # Rate limiting
+    "slowapi>=0.1.9",
     # HTTP client
     "httpx>=0.28.0",
     # Utilities
@@ -46,6 +48,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+vertexai = [
+    "langchain-google-genai>=2.0.0",
+]
 dev = [
     # Testing
     "pytest>=8.3.0",
@@ -58,6 +63,7 @@ dev = [
     "fakeredis[json]>=2.26.0",
     # LLM evaluation
     "deepeval>=2.0.0",
+    "aiobotocore>=2.0.0",
     # Linting & formatting
     "ruff>=0.8.0",
     # Type checking
@@ -130,8 +136,11 @@ module = [
     "langchain_community.*",
     "langgraph.*",
     "langgraph_checkpoint.*",
+    "langchain_google_genai.*",
     "langmem.*",
     "langsmith.*",
+    "slowapi.*",
+    "limits.*",
     "opensearchpy.*",
     "deepeval.*",
     "redis.*",

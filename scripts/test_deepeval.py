@@ -2,8 +2,11 @@
 """Standalone diagnostic script for DeepEval integration.
 
 Invokes a real LLM provider (Bedrock or Vertex AI) via the agent's analysis
-prompt, then evaluates the output with DeepEval metrics — using the SAME
-provider as the judge (no OpenAI key required).
+prompt, then evaluates the output with DeepEval metrics using the SAME
+provider's native DeepEval model as the judge (no OpenAI key required).
+
+Uses ``evaluate()`` with ``AsyncConfig`` for rate-limit handling and
+``CacheConfig`` for development caching, per DeepEval best practices.
 
 Usage:
     uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0
@@ -18,7 +21,20 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
+import time
+from typing import Any
+
+# ── DeepEval retry tuning (must be set BEFORE importing deepeval) ─────────
+# Bedrock throttles aggressively; the defaults (2 attempts, 5s cap) are
+# insufficient.  These env vars are read dynamically by DeepEval's
+# WaitFromEnv / StopFromEnv at each retry attempt.
+os.environ.setdefault("DEEPEVAL_RETRY_MAX_ATTEMPTS", "6")
+os.environ.setdefault("DEEPEVAL_RETRY_INITIAL_SECONDS", "3")
+os.environ.setdefault("DEEPEVAL_RETRY_EXP_BASE", "2")
+os.environ.setdefault("DEEPEVAL_RETRY_JITTER", "5")
+os.environ.setdefault("DEEPEVAL_RETRY_CAP_SECONDS", "60")
 
 from src.config import get_settings
 
@@ -56,61 +72,79 @@ def _print_header(provider: str, model_id: str) -> None:
     print("=" * 60)  # noqa: T201
     print(f"  Provider  : {provider}")  # noqa: T201
     print(f"  Model     : {model_id}")  # noqa: T201
-    print("  Judge     : same provider (no OpenAI key needed)")  # noqa: T201
+    print(f"  Judge     : {provider} native model (no OpenAI key needed)")  # noqa: T201
     print(f"  Topic     : {SAMPLE_TOPIC[:50]}...")  # noqa: T201
-    print(f"  DeepEval  : {'configured' if settings.deepeval_api_key else 'NOT configured'}")  # noqa: T201
+    dashboard_status = "will push to Confident AI" if settings.deepeval_api_key else "local only (no API key)"
+    print(f"  Dashboard : {dashboard_status}")  # noqa: T201
     print()  # noqa: T201
 
 
-def _build_judge_model(provider: str, model_id: str) -> object:
-    """Build a DeepEval judge model that uses Bedrock or Vertex AI.
+def _build_judge_model(provider: str, model_id: str) -> Any:
+    """Build a DeepEval native judge model for the given provider.
 
-    DeepEval defaults to OpenAI for judging. We wrap our existing LangChain
-    LLM so the same provider evaluates the output — no OpenAI key needed.
+    Uses DeepEval's first-class ``AmazonBedrockModel`` or ``GeminiModel``
+    rather than a custom ``DeepEvalBaseLLM`` wrapper. These native models
+    have built-in retry, structured output, and cost tracking.
     """
-    from deepeval.models.base_model import DeepEvalBaseLLM
+    settings = get_settings()
 
-    from src.integrations.llm import get_llm_for_provider
+    if provider == "bedrock":
+        from deepeval.models import AmazonBedrockModel
 
-    class LangChainJudge(DeepEvalBaseLLM):
-        """Wrap a LangChain BaseChatModel for DeepEval judging."""
+        return AmazonBedrockModel(
+            model_id=model_id,
+            region_name=settings.aws_region,
+            generation_kwargs={
+                "temperature": 0,
+                "topP": 0.9,
+            },
+        )
 
-        def __init__(self, llm_provider: str, llm_model_id: str) -> None:
-            self._provider = llm_provider
-            self._model_id = llm_model_id
-            self._llm = get_llm_for_provider(llm_provider, llm_model_id)
+    if provider == "vertexai":
+        from deepeval.models import GeminiModel
 
-        def load_model(self) -> object:
-            return self._llm
+        return GeminiModel(
+            model_name=model_id,
+            project=settings.google_project,
+            location=settings.google_location,
+            temperature=0,
+        )
 
-        def generate(self, prompt: str) -> str:
-            response = self._llm.invoke(prompt)
-            return response.content if isinstance(response.content, str) else str(response.content)
-
-        async def a_generate(self, prompt: str) -> str:
-            response = await self._llm.ainvoke(prompt)
-            return response.content if isinstance(response.content, str) else str(response.content)
-
-        def get_model_name(self) -> str:
-            return f"{self._provider}/{self._model_id}"
-
-    return LangChainJudge(provider, model_id)
+    print(f"  FAIL — Unsupported provider: {provider}")  # noqa: T201
+    print("  Supported: bedrock, vertexai")  # noqa: T201
+    sys.exit(1)
 
 
-async def _invoke_llm(provider: str, model_id: str) -> str:
-    """Call the real LLM with the analysis prompt and sample context."""
+async def _invoke_llm(provider: str, model_id: str, max_retries: int = 5) -> str:
+    """Call the real LLM with the analysis prompt and sample context.
+
+    Retries with exponential backoff on ThrottlingException from Bedrock.
+    """
     from src.agent.prompts import ANALYSIS_PROMPT
     from src.agent.utils import strip_markdown_fences
     from src.integrations.llm import get_llm_for_provider
 
     llm = get_llm_for_provider(provider, model_id)
     chain = ANALYSIS_PROMPT | llm
-    response = await chain.ainvoke({
-        "topic": SAMPLE_TOPIC,
-        "context": SAMPLE_CONTEXT_BLOCK,
-    })
-    raw = response.content if isinstance(response.content, str) else str(response.content)
-    return strip_markdown_fences(raw)
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = await chain.ainvoke({
+                "topic": SAMPLE_TOPIC,
+                "context": SAMPLE_CONTEXT_BLOCK,
+            })
+            raw = response.content if isinstance(response.content, str) else str(response.content)
+            return strip_markdown_fences(raw)
+        except Exception as exc:
+            from src.integrations.llm import is_retryable_llm_error
+
+            if is_retryable_llm_error(exc):
+                if attempt < max_retries:
+                    wait = 2**attempt
+                    print(f"  THROTTLED (attempt {attempt}/{max_retries}), retrying in {wait}s ...")  # noqa: T201
+                    await asyncio.sleep(wait)
+                    continue
+            raise
 
 
 def _validate_json_structure(output: str) -> dict[str, object] | None:
@@ -124,16 +158,23 @@ def _validate_json_structure(output: str) -> dict[str, object] | None:
     missing = expected_keys - set(data.keys())
     if missing:
         print(f"  WARN — Missing keys in JSON: {missing}")  # noqa: T201
-    return data  # type: ignore[return-value]
+    return data  # type: ignore[no-any-return,return-value]
 
 
 def _run_deepeval_metrics(
     topic: str,
     actual_output: str,
     retrieval_context: list[str],
-    judge_model: object,
+    judge_model: Any,
 ) -> list[str]:
-    """Run all DeepEval metrics using the same provider as judge."""
+    """Run DeepEval metrics using ``evaluate()`` with rate-limit handling.
+
+    Uses ``AsyncConfig`` with conservative concurrency to avoid
+    ThrottlingException from cloud providers, and ``CacheConfig`` for
+    development caching.
+    """
+    from deepeval import evaluate
+    from deepeval.evaluate import AsyncConfig, CacheConfig, DisplayConfig
     from deepeval.metrics import (
         AnswerRelevancyMetric,
         FaithfulnessMetric,
@@ -143,7 +184,7 @@ def _run_deepeval_metrics(
 
     errors: list[str] = []
 
-    # Build test cases — Hallucination uses `context`, others use `retrieval_context`
+    # Build test cases — Hallucination uses ``context``, others use ``retrieval_context``
     relevancy_case = LLMTestCase(
         input=topic,
         actual_output=actual_output,
@@ -160,24 +201,63 @@ def _run_deepeval_metrics(
         context=retrieval_context,
     )
 
-    # Pass judge_model to each metric so it uses Bedrock/VertexAI, not OpenAI
-    metrics: list[tuple[str, object, object]] = [
-        ("AnswerRelevancy (>= 0.7)", AnswerRelevancyMetric(threshold=0.7, model=judge_model), relevancy_case),
-        ("Faithfulness    (>= 0.8)", FaithfulnessMetric(threshold=0.8, model=judge_model), faithfulness_case),
-        ("Hallucination   (<= 0.3)", HallucinationMetric(threshold=0.3, model=judge_model), hallucination_case),
+    # Metrics with native judge model — no OpenAI key needed
+    metrics_with_cases: list[tuple[str, Any, LLMTestCase]] = [
+        (
+            "AnswerRelevancy (>= 0.7)",
+            AnswerRelevancyMetric(threshold=0.7, model=judge_model),
+            relevancy_case,
+        ),
+        (
+            "Faithfulness    (>= 0.8)",
+            FaithfulnessMetric(threshold=0.8, model=judge_model),
+            faithfulness_case,
+        ),
+        (
+            "Hallucination   (<= 0.3)",
+            HallucinationMetric(threshold=0.3, model=judge_model),
+            hallucination_case,
+        ),
     ]
 
-    for name, metric, test_case in metrics:
+    # Run each metric individually with evaluate().
+    # Key settings to avoid Bedrock ThrottlingException:
+    #   - run_async=False: prevents internal concurrent LLM calls per metric
+    #   - max_concurrent=1: safety net even if async is toggled
+    #   - Inter-metric delay: lets Bedrock rate-limit window recover
+    for i, (name, metric, test_case) in enumerate(metrics_with_cases):
+        if i > 0:
+            print("  (waiting 5s between metrics to avoid throttling)")  # noqa: T201
+            time.sleep(5)
         try:
-            metric.measure(test_case)  # type: ignore[union-attr]
-            passed = metric.is_successful()  # type: ignore[union-attr]
-            score = metric.score  # type: ignore[union-attr]
+            evaluate(
+                test_cases=[test_case],
+                metrics=[metric],
+                async_config=AsyncConfig(
+                    run_async=False,
+                    max_concurrent=1,
+                    throttle_value=5,
+                ),
+                cache_config=CacheConfig(
+                    use_cache=True,
+                    write_cache=True,
+                ),
+                display_config=DisplayConfig(
+                    print_results=False,
+                    show_indicator=False,
+                    verbose_mode=False,
+                ),
+            )
+            # Check results
+            score = metric.score
+            passed = metric.is_successful()
             status = "PASS" if passed else "FAIL"
-            print(f"  [{status}] {name}  score={score:.2f}")  # noqa: T201
+            score_str = f"{score:.2f}" if score is not None else "N/A"
+            print(f"  [{status}] {name}  score={score_str}")  # noqa: T201
             if not passed:
                 reason = getattr(metric, "reason", "below threshold")
                 print(f"         reason: {reason}")  # noqa: T201
-                errors.append(f"{name}: score={score:.2f}")
+                errors.append(f"{name}: score={score_str}")
         except Exception as exc:
             print(f"  [FAIL] {name}  error: {exc}")  # noqa: T201
             errors.append(f"{name}: {exc}")
@@ -191,7 +271,7 @@ def main() -> int:
         print("Usage: uv run python scripts/test_deepeval.py <provider> <model_id>")  # noqa: T201
         print()  # noqa: T201
         print("  Providers: bedrock, vertexai")  # noqa: T201
-        print("  Judge: uses the SAME provider (no OpenAI key needed)")  # noqa: T201
+        print("  Judge: uses the provider's native DeepEval model (no OpenAI key needed)")  # noqa: T201
         print()  # noqa: T201
         print("  Examples:")  # noqa: T201
         print("    uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0")  # noqa: T201
@@ -200,7 +280,11 @@ def main() -> int:
 
     provider = sys.argv[1]
     model_id = sys.argv[2]
+
+    # Forward API key to env so DeepEval pushes results to Confident AI
     settings = get_settings()
+    if settings.deepeval_api_key:
+        os.environ["DEEPEVAL_API_KEY"] = settings.deepeval_api_key
 
     _print_header(provider, model_id)
 
@@ -210,7 +294,7 @@ def main() -> int:
         print("  WARN — DEEPEVAL_API_KEY not set (dashboard logging disabled)")  # noqa: T201
         print("  Metrics will still run locally using your provider as judge")  # noqa: T201
     else:
-        print("  OK — DEEPEVAL_API_KEY is set")  # noqa: T201
+        print("  OK — DEEPEVAL_API_KEY is set (results will push to Confident AI)")  # noqa: T201
 
     # ── 2. Check DeepEval imports ─────────────────────────
     print()  # noqa: T201
@@ -221,7 +305,6 @@ def main() -> int:
             FaithfulnessMetric,
             HallucinationMetric,
         )
-        from deepeval.models.base_model import DeepEvalBaseLLM  # noqa: F401
         from deepeval.test_case import LLMTestCase  # noqa: F401
 
         print("  OK — deepeval imported successfully")  # noqa: T201
@@ -230,12 +313,13 @@ def main() -> int:
         print("  Install with: uv sync --group dev")  # noqa: T201
         return 1
 
-    # ── 3. Build judge model ──────────────────────────────
+    # ── 3. Build native judge model ───────────────────────
     print()  # noqa: T201
-    print(f"[3] Building judge model from {provider}/{model_id} ...")  # noqa: T201
+    print(f"[3] Building native DeepEval judge ({provider}/{model_id}) ...")  # noqa: T201
     try:
         judge_model = _build_judge_model(provider, model_id)
-        print(f"  OK — Judge model: {judge_model.get_model_name()}")  # type: ignore[union-attr]  # noqa: T201
+        model_name = judge_model.get_model_name()
+        print(f"  OK — Native judge model: {model_name}")  # noqa: T201
     except Exception as exc:
         print(f"  FAIL — Could not build judge: {type(exc).__name__}: {exc}")  # noqa: T201
         return 1
@@ -261,12 +345,15 @@ def main() -> int:
     summary = data.get("summary", "")
     findings = data.get("key_findings", [])
     confidence = data.get("confidence", 0)
-    print(f"  OK — Valid JSON with {len(findings)} findings, confidence={confidence}")  # noqa: T201
+    findings_list = findings if isinstance(findings, list) else []
+    print(f"  OK — Valid JSON with {len(findings_list)} findings, confidence={confidence}")  # noqa: T201
     print(f"  Summary: {str(summary)[:120]}...")  # noqa: T201
 
     # ── 6. Run DeepEval metrics ───────────────────────────
     print()  # noqa: T201
-    print(f"[6] Running DeepEval metrics (judge: {provider}/{model_id}) ...")  # noqa: T201
+    print(f"[6] Running DeepEval metrics (native judge: {provider}/{model_id}) ...")  # noqa: T201
+    print("  Using evaluate() with AsyncConfig(run_async=False, max_concurrent=1)")  # noqa: T201
+    print()  # noqa: T201
     eval_output = f"{summary}\n\nKey findings:\n" + "\n".join(
         f"- {f}" for f in (findings if isinstance(findings, list) else [])
     )

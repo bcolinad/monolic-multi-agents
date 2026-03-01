@@ -10,9 +10,15 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
+from src.api.middleware.auth import APIKeyMiddleware
 from src.api.middleware.error_handler import register_error_handlers
+from src.api.middleware.rate_limiter import limiter
+from src.api.middleware.security_headers import SecurityHeadersMiddleware
 from src.api.routes.health import router as health_router
+from src.api.routes.models import router as models_router
 from src.api.routes.research import router as research_router
 from src.config import get_settings
 from src.integrations.redis import get_redis_client
@@ -54,18 +60,29 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     shutdown_otel()
 
 
+_settings = get_settings()
+_is_production = _settings.app_env == "production"
+
 app = FastAPI(
     title="Research Analyst Agent",
     description="Single research agent that analyzes topics, retrieves knowledge, "
     "tracks fact evolution over time, and produces structured analysis.",
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if _is_production else "/docs",
+    redoc_url=None if _is_production else "/redoc",
 )
 
+# Security middleware (outermost = first to execute)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(APIKeyMiddleware)
+
+# Rate limiting
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+
 # Instrument FastAPI with OpenTelemetry
-instrument_fastapi_app(app, enabled=get_settings().otel_enabled)
+instrument_fastapi_app(app, enabled=_settings.otel_enabled)
 
 # Register error handlers
 register_error_handlers(app)
@@ -73,3 +90,4 @@ register_error_handlers(app)
 # Register routes
 app.include_router(health_router)
 app.include_router(research_router)
+app.include_router(models_router)

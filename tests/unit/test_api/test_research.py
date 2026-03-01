@@ -38,7 +38,11 @@ class TestResearchEndpoint:
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 response = await client.post(
                     "/api/v1/research",
-                    json={"query": "test query", "user_id": "user-123"},
+                    json={
+                        "query": "test query",
+                        "user_id": "user-123",
+                        "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    },
                 )
 
         assert response.status_code == 200
@@ -54,7 +58,11 @@ class TestResearchEndpoint:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/research",
-                json={"query": "", "user_id": "user-123"},
+                json={
+                    "query": "",
+                    "user_id": "user-123",
+                    "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                },
             )
 
         assert response.status_code == 422
@@ -66,7 +74,38 @@ class TestResearchEndpoint:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/research",
-                json={"user_id": "user-123"},
+                json={
+                    "user_id": "user-123",
+                    "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                },
+            )
+
+        assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_max_iterations_exceeds_cap_returns_422(self) -> None:
+        """Should return 422 when max_iterations exceeds the cap of 5."""
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/research",
+                json={
+                    "query": "test query",
+                    "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    "max_iterations": 6,
+                },
+            )
+
+        assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_missing_model_id_returns_422(self) -> None:
+        """Should return 422 when llm_client_model_id is missing."""
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/research",
+                json={"query": "test query"},
             )
 
         assert response.status_code == 422
@@ -84,7 +123,11 @@ class TestResearchEndpoint:
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 response = await client.post(
                     "/api/v1/research",
-                    json={"query": "test", "user_id": "u1"},
+                    json={
+                        "query": "test",
+                        "user_id": "u1",
+                        "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    },
                 )
 
         assert response.status_code == 500
@@ -112,7 +155,77 @@ class TestResearchEndpoint:
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 response = await client.post(
                     "/api/v1/research",
-                    json={"query": "test query"},
+                    json={
+                        "query": "test query",
+                        "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    },
                 )
 
         assert response.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_fallback_model_id_passed_to_state(self) -> None:
+        """Should pass llm_client_model_fallback_id to initial_state."""
+        mock_result = {
+            "result": {
+                "summary": "s",
+                "key_findings": [],
+                "temporal_changes": [],
+                "confidence": 0.5,
+                "sources": [],
+                "topic": "t",
+                "generated_at": None,
+            },
+            "error": None,
+        }
+        mock_graph = MagicMock()
+        mock_graph.ainvoke = AsyncMock(return_value=mock_result)
+
+        with patch("src.api.routes.research.build_graph", return_value=mock_graph):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/api/v1/research",
+                    json={
+                        "query": "test query",
+                        "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                        "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    },
+                )
+
+        assert response.status_code == 200
+        call_args = mock_graph.ainvoke.call_args[0][0]
+        assert call_args["llm_client_model_fallback_id"] == "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+    @pytest.mark.asyncio
+    async def test_fallback_model_id_defaults_to_none(self) -> None:
+        """Should default llm_client_model_fallback_id to None when not provided."""
+        mock_result = {
+            "result": {
+                "summary": "s",
+                "key_findings": [],
+                "temporal_changes": [],
+                "confidence": 0.5,
+                "sources": [],
+                "topic": "t",
+                "generated_at": None,
+            },
+            "error": None,
+        }
+        mock_graph = MagicMock()
+        mock_graph.ainvoke = AsyncMock(return_value=mock_result)
+
+        with patch("src.api.routes.research.build_graph", return_value=mock_graph):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/api/v1/research",
+                    json={
+                        "query": "another test query",
+                        "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
+                    },
+                )
+
+        assert response.status_code == 200
+        call_args = mock_graph.ainvoke.call_args[0][0]
+        assert call_args["llm_client_model_fallback_id"] is None
