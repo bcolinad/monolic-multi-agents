@@ -22,10 +22,12 @@ from tenacity import (
 from src.config import get_settings
 from src.core.exceptions import MemoryError as AgentMemoryError
 from src.integrations.redis import get_redis_client
+from src.observability.spans import traced_tool
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_tool("store_fact")
 @retry(
     retry=retry_if_exception_type(ConnectionError),
     stop=stop_after_attempt(2),

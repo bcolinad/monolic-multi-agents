@@ -18,6 +18,13 @@ from moto import mock_aws
 from src.config import Settings
 
 
+# ── OTel disable (autouse) ────────────────────────────
+@pytest.fixture(autouse=True)
+def _disable_otel_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Disable OpenTelemetry in all tests by default."""
+    monkeypatch.setenv("OTEL_ENABLED", "false")
+
+
 # ── Settings fixtures ─────────────────────────────────
 @pytest.fixture
 def test_settings() -> Settings:
@@ -32,6 +39,7 @@ def test_settings() -> Settings:
         opensearch_endpoint="http://localhost:9200",
         langsmith_api_key="",
         langsmith_tracing=False,
+        otel_enabled=False,
     )
 
 

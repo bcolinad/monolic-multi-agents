@@ -19,6 +19,7 @@ from tenacity import (
 
 from src.core.exceptions import ResearchError
 from src.integrations.opensearch import get_vector_store
+from src.observability.spans import traced_tool
 
 logger = structlog.get_logger(__name__)
 
@@ -27,6 +28,7 @@ class OpenSearchConnectionError(Exception):
     """Raised when OpenSearch is unreachable."""
 
 
+@traced_tool("search_knowledge_base")
 @retry(
     retry=retry_if_exception_type(OpenSearchConnectionError),
     stop=stop_after_attempt(3),

@@ -11,10 +11,12 @@ import structlog
 from langchain_core.messages import HumanMessage
 
 from src.agent.state import AgentState
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("intake")
 async def intake(state: AgentState) -> dict[str, Any]:
     """Parse and validate the incoming research query.
 

@@ -51,9 +51,10 @@ Email MCP [shape: hexagon, color: teal]
 Slack MCP [shape: hexagon, color: teal]
 
 // Observability
-LangSmith [shape: rectangle, color: gray, label: "LangSmith\n(Tracing)"]
+LangSmith [shape: rectangle, color: gray, label: "LangSmith\n(LLM Tracing)"]
 DeepEval [shape: rectangle, color: gray, label: "DeepEval\n(Evaluation)"]
 CloudWatch [shape: rectangle, color: gray, label: "CloudWatch\n(Monitoring)"]
+OTel Collector [shape: rectangle, color: gray, label: "OTel Collector\n(Infra Tracing + Metrics)"]
 
 // Connections
 Client -> FastAPI
@@ -90,6 +91,10 @@ deliver -> Slack MCP
 Research Agent -> LangSmith
 Research Agent -> CloudWatch
 Research Agent -> DeepEval
+FastAPI -> OTel Collector [label: "traces + metrics"]
+Research Agent -> OTel Collector [label: "spans"]
+Redis -> OTel Collector [label: "auto-instrumented"]
+OpenSearch -> OTel Collector [label: "auto-instrumented"]
 ```
 
 ## Data Flow
@@ -107,6 +112,17 @@ Research Agent -> DeepEval
 7. **format_output** validates into typed `AnalysisResult`
 8. **deliver** sends via Email MCP + Slack MCP (fail-open)
 9. Response returned to client
+
+## Observability Layers
+
+| Layer | Tool | Scope |
+|-------|------|-------|
+| LLM Tracing | LangSmith | Agent runs, tool calls, token usage, LLM latency |
+| LLM Evaluation | DeepEval | Output quality (relevancy, hallucination, faithfulness) |
+| Infra Tracing | OpenTelemetry | HTTP requests, DB queries, distributed traces |
+| Infra Metrics | OpenTelemetry | Four Golden Signals (latency, traffic, errors, saturation) |
+| Structured Logging | structlog | JSON logs, correlation IDs, CloudWatch ingestion |
+| Log Monitoring | CloudWatch | Metrics from logs, alarms, dashboards |
 
 ## Memory Distribution
 

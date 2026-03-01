@@ -13,10 +13,12 @@ import structlog
 
 from src.agent.state import AgentState
 from src.core.types import AnalysisResult, Source, TemporalChange
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("format_output")
 async def format_output(state: AgentState) -> dict[str, Any]:
     """Format raw analysis into a typed AnalysisResult.
 

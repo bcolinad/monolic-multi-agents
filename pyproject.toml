@@ -31,6 +31,14 @@ dependencies = [
     # Observability
     "structlog>=24.4.0",
     "langsmith>=0.2.0",
+    # OpenTelemetry
+    "opentelemetry-api>=1.27.0",
+    "opentelemetry-sdk>=1.27.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.27.0",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+    "opentelemetry-instrumentation-httpx>=0.48b0",
+    "opentelemetry-instrumentation-redis>=0.48b0",
+    "opentelemetry-instrumentation-botocore>=0.48b0",
     # HTTP client
     "httpx>=0.28.0",
     # Utilities
@@ -129,6 +137,7 @@ module = [
     "redis.*",
     "fakeredis.*",
     "moto.*",
+    "opentelemetry.*",
 ]
 ignore_missing_imports = true
 

@@ -17,6 +17,7 @@ from src.agent.prompts import ANALYSIS_PROMPT
 from src.agent.state import AgentState
 from src.core.exceptions import BedrockError
 from src.integrations.bedrock import get_llm
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
@@ -37,6 +38,7 @@ def _build_context_text(state: AgentState) -> str:
     return "\n\n".join(parts) if parts else "No additional context available."
 
 
+@traced_node("analyze")
 async def analyze(state: AgentState) -> dict[str, Any]:
     """Synthesize all context into a structured analysis.
 
@@ -60,9 +62,7 @@ async def analyze(state: AgentState) -> dict[str, Any]:
     try:
         llm = get_llm()
         chain = ANALYSIS_PROMPT | llm
-        response = await chain.ainvoke(
-            {"topic": state.get("topic", ""), "context": context_text}
-        )
+        response = await chain.ainvoke({"topic": state.get("topic", ""), "context": context_text})
         duration_ms = (time.monotonic() - start_time) * 1000
 
         content = response.content if isinstance(response.content, str) else str(response.content)

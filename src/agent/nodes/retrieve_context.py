@@ -15,10 +15,12 @@ from src.agent.state import AgentState
 from src.agent.tools.get_user_context import get_user_context
 from src.agent.tools.query_temporal_facts import query_temporal_facts
 from src.agent.tools.search_knowledge_base import search_knowledge_base
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("retrieve_context")
 async def retrieve_context(state: AgentState) -> dict[str, Any]:
     """Retrieve relevant context from all memory stores.
 

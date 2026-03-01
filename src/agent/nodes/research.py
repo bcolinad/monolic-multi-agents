@@ -16,10 +16,12 @@ from src.agent.prompts import RESEARCH_PROMPT
 from src.agent.state import AgentState
 from src.core.exceptions import BedrockError
 from src.integrations.bedrock import get_llm
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("research")
 async def research(state: AgentState) -> dict[str, Any]:
     """Plan research strategy using the LLM.
 
@@ -44,9 +46,7 @@ async def research(state: AgentState) -> dict[str, Any]:
     try:
         llm = get_llm()
         chain = RESEARCH_PROMPT | llm
-        response = await chain.ainvoke(
-            {"messages": state.get("messages", [])}
-        )
+        response = await chain.ainvoke({"messages": state.get("messages", [])})
         duration_ms = (time.monotonic() - start_time) * 1000
 
         log.info("research_complete", duration_ms=round(duration_ms, 2))

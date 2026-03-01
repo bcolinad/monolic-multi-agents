@@ -20,10 +20,12 @@ from src.agent.nodes.intake import intake
 from src.agent.nodes.research import research
 from src.agent.nodes.retrieve_context import retrieve_context
 from src.agent.state import AgentState
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("error_handler")
 async def error_handler(state: AgentState) -> dict[str, Any]:
     """Handle errors from any node.
 

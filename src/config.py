@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     # ── DeepEval ─────────────────────────────────────
     deepeval_api_key: str = ""
 
+    # ── OpenTelemetry ────────────────────────────────
+    otel_enabled: bool = True
+    otel_service_name: str = "research-analyst-agent"
+    otel_exporter_endpoint: str = "http://localhost:4317"
+    otel_traces_enabled: bool = True
+    otel_metrics_enabled: bool = True
+    otel_metric_export_interval_ms: int = 60_000
+    otel_trace_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+
     # ── API Server ───────────────────────────────────
     api_host: str = "0.0.0.0"  # noqa: S104
     api_port: int = 8000

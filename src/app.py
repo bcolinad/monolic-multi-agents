@@ -17,6 +17,7 @@ from src.api.routes.research import router as research_router
 from src.config import get_settings
 from src.integrations.redis import get_redis_client
 from src.observability.logging import configure_logging
+from src.observability.telemetry import configure_otel, instrument_fastapi_app, shutdown_otel
 
 logger = structlog.get_logger(__name__)
 
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: startup and shutdown hooks."""
     settings = get_settings()
     configure_logging(settings.app_log_level, settings.app_env)
+    configure_otel(settings)
     logger.info(
         "application_starting",
         env=settings.app_env,
@@ -49,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await redis_client.aclose()
     except Exception as exc:
         logger.debug("redis_close_error_on_shutdown", error=str(exc))
+    shutdown_otel()
 
 
 app = FastAPI(
@@ -60,6 +63,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+# Instrument FastAPI with OpenTelemetry
+instrument_fastapi_app(app, enabled=get_settings().otel_enabled)
 
 # Register error handlers
 register_error_handlers(app)

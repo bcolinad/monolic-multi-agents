@@ -11,10 +11,12 @@ import structlog
 
 from src.agent.state import AgentState
 from src.core.exceptions import MCPError
+from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
 
+@traced_node("deliver")
 async def deliver(state: AgentState) -> dict[str, Any]:
     """Deliver analysis results via configured MCP integrations.
 

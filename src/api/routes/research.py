@@ -11,6 +11,7 @@ from ulid import ULID
 from src.agent.graph import build_graph
 from src.api.schemas.research import ErrorResponse, ResearchRequest, ResearchResponse
 from src.core.exceptions import AgentBaseError
+from src.observability.otel_metrics import agent_active_runs, agent_error_count, agent_run_count
 
 logger = structlog.get_logger(__name__)
 
@@ -46,6 +47,8 @@ async def submit_research(request: ResearchRequest) -> ResearchResponse:
     )
     log.info("research_request_received")
 
+    agent_run_count.add(1, {"endpoint": "/api/v1/research"})
+    agent_active_runs.add(1)
     try:
         graph = build_graph()
         initial_state: dict[str, Any] = {
@@ -86,10 +89,14 @@ async def submit_research(request: ResearchRequest) -> ResearchResponse:
         )
     except AgentBaseError as exc:
         log.error("research_agent_error", error=str(exc), code=exc.code)
+        agent_error_count.add(1, {"error.code": exc.code})
         raise HTTPException(status_code=500, detail=exc.to_dict()) from exc
     except Exception as exc:
         log.error("research_unexpected_error", error=str(exc))
+        agent_error_count.add(1, {"error.code": "INTERNAL_ERROR"})
         raise HTTPException(
             status_code=500,
             detail={"error": "Internal server error", "code": "INTERNAL_ERROR", "detail": None},
         ) from exc
+    finally:
+        agent_active_runs.add(-1)

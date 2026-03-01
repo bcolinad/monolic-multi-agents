@@ -10,6 +10,7 @@ from typing import Any
 
 import structlog
 from langchain_core.tools import tool
+from opentelemetry import trace
 
 from src.core.types import UserContext
 from src.integrations.redis import get_redis_client
@@ -33,21 +34,25 @@ async def get_user_context(user_id: str) -> dict[str, Any]:
     log = logger.bind(tool="get_user_context", user_id=user_id)
     log.info("retrieving_user_context")
 
-    try:
-        redis_client = get_redis_client()
-        cached = await redis_client.get(f"user_context:{user_id}")
-        if cached:
-            context = UserContext.model_validate(json.loads(cached))
-            log.info("user_context_found", source="cache")
-            return context.model_dump()
-    except Exception as exc:
-        log.warning("user_context_cache_miss", error=str(exc))
+    tracer = trace.get_tracer("research-analyst-agent", "1.0.0")
+    with tracer.start_as_current_span("agent.tool.get_user_context") as span:
+        span.set_attribute("agent.tool.name", "get_user_context")
 
-    # Return default context for unknown users
-    default_context = UserContext(
-        user_id=user_id,
-        preferences={},
-        past_queries=[],
-    )
-    log.info("user_context_default", user_id=user_id)
-    return default_context.model_dump()
+        try:
+            redis_client = get_redis_client()
+            cached = await redis_client.get(f"user_context:{user_id}")
+            if cached:
+                context = UserContext.model_validate(json.loads(cached))
+                log.info("user_context_found", source="cache")
+                return context.model_dump()
+        except Exception as exc:
+            log.warning("user_context_cache_miss", error=str(exc))
+
+        # Return default context for unknown users
+        default_context = UserContext(
+            user_id=user_id,
+            preferences={},
+            past_queries=[],
+        )
+        log.info("user_context_default", user_id=user_id)
+        return default_context.model_dump()
