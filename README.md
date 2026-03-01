@@ -68,7 +68,7 @@ The analyze node can loop back to research (max 3 iterations) if it determines m
 | Abstraction | LangChain (`langchain_core`, `langchain_aws`, `langchain_community`) |
 | API | FastAPI + Pydantic v2 |
 | Database | DynamoDB, OpenSearch Serverless, Redis |
-| Observability | LangSmith + DeepEval + CloudWatch + structlog |
+| Observability | LangSmith + DeepEval + CloudWatch + OpenTelemetry + Jaeger + structlog |
 | Package Manager | uv |
 | Testing | pytest + moto + fakeredis + DeepEval |
 | Infrastructure | Docker + LocalStack + AWS CDK |
@@ -191,6 +191,17 @@ make migrate        # Run Alembic migrations
 make migrate-create # Create new migration
 ```
 
+### Observability
+
+The app is instrumented with OpenTelemetry. Traces and metrics are sent to an OTel Collector, which forwards traces to **Jaeger** for visualization.
+
+1. Start infrastructure: `make docker-up`
+2. Open [http://localhost:16686](http://localhost:16686) — Jaeger UI
+3. Send a request to the API
+4. In Jaeger, select service `research-analyst-agent` and click **Find Traces**
+
+You'll see distributed traces covering HTTP requests, LLM calls, database queries, and tool invocations.
+
 ### Testing
 
 | Level | Directory | Command | Tools |
@@ -233,6 +244,7 @@ docs/
 ## Documentation
 
 - **API Docs** — `http://localhost:8000/docs` (Swagger, auto-generated)
+- **Jaeger UI** — `http://localhost:16686` (distributed trace visualization)
 - **Architecture** — [`docs/architecture.md`](docs/architecture.md) (render at [eraser.io](https://app.eraser.io))
 - **Database Schema** — [`docs/db-schema.dbml`](docs/db-schema.dbml) (render at [dbdiagram.io](https://dbdiagram.io))
 

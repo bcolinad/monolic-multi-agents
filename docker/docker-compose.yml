@@ -6,7 +6,6 @@ services:
       - "4566:4566"
     environment:
       SERVICES: dynamodb,s3,secretsmanager
-      DEFAULT_REGION: us-east-1
       DEBUG: 0
     volumes:
       - "./scripts/localstack-init:/etc/localstack/init/ready.d"
@@ -34,12 +33,11 @@ services:
 
   # ── OpenSearch ──────────────────────────────────────
   opensearch:
-    image: opensearchproject/opensearch:2.17.0
+    image: opensearchproject/opensearch:2.19.1
     ports:
       - "9200:9200"
     environment:
       discovery.type: single-node
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: Admin123!
       DISABLE_INSTALL_DEMO_CONFIG: "true"
       DISABLE_SECURITY_PLUGIN: "true"
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
@@ -52,6 +50,23 @@ services:
       retries: 5
       start_period: 30s
 
+  # ── Jaeger (Trace Visualization) ───────────────────
+  jaeger:
+    image: jaegertracing/jaeger:2.6.0
+    ports:
+      - "16686:16686"
+    environment:
+      JAEGER_DISABLED: "false"
+    volumes:
+      - "jaeger_data:/tmp/jaeger"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:16686 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
   # ── OpenTelemetry Collector ────────────────────────
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.146.1
@@ -62,6 +77,9 @@ services:
       - "13133:13133"
     volumes:
       - "./otel-collector-config.yaml:/etc/otel/config.yaml:ro"
+    depends_on:
+      jaeger:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:13133"]
       interval: 10s
@@ -121,3 +139,4 @@ volumes:
   localstack_data:
   redis_data:
   opensearch_data:
+  jaeger_data:

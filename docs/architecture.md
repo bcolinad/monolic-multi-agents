@@ -55,6 +55,7 @@ LangSmith [shape: rectangle, color: gray, label: "LangSmith\n(LLM Tracing)"]
 DeepEval [shape: rectangle, color: gray, label: "DeepEval\n(Evaluation)"]
 CloudWatch [shape: rectangle, color: gray, label: "CloudWatch\n(Monitoring)"]
 OTel Collector [shape: rectangle, color: gray, label: "OTel Collector\n(Infra Tracing + Metrics)"]
+Jaeger [shape: rectangle, color: gray, label: "Jaeger\n(Trace UI)"]
 
 // Connections
 Client -> FastAPI
@@ -95,6 +96,7 @@ FastAPI -> OTel Collector [label: "traces + metrics"]
 Research Agent -> OTel Collector [label: "spans"]
 Redis -> OTel Collector [label: "auto-instrumented"]
 OpenSearch -> OTel Collector [label: "auto-instrumented"]
+OTel Collector -> Jaeger [label: "traces (OTLP)"]
 ```
 
 ## Data Flow
@@ -119,7 +121,7 @@ OpenSearch -> OTel Collector [label: "auto-instrumented"]
 |-------|------|-------|
 | LLM Tracing | LangSmith | Agent runs, tool calls, token usage, LLM latency |
 | LLM Evaluation | DeepEval | Output quality (relevancy, hallucination, faithfulness) |
-| Infra Tracing | OpenTelemetry | HTTP requests, DB queries, distributed traces |
+| Infra Tracing | OpenTelemetry → Jaeger | HTTP requests, DB queries, distributed traces ([localhost:16686](http://localhost:16686)) |
 | Infra Metrics | OpenTelemetry | Four Golden Signals (latency, traffic, errors, saturation) |
 | Structured Logging | structlog | JSON logs, correlation IDs, CloudWatch ingestion |
 | Log Monitoring | CloudWatch | Metrics from logs, alarms, dashboards |
