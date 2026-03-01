@@ -1,0 +1,41 @@
+name: Documentation
+description: Report missing, incorrect, or unclear documentation
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help us improve our documentation. Let us know what's missing or unclear.
+
+  - type: dropdown
+    id: doc_type
+    attributes:
+      label: Documentation Type
+      description: Which documentation needs attention?
+      options:
+        - README.md
+        - Swagger / OpenAPI
+        - Architecture diagrams (docs/architecture.md)
+        - Database schema (docs/db-schema.dbml)
+        - Code docstrings
+        - CONTRIBUTING.md
+        - Skills (.agents/skills/)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What is missing, incorrect, or unclear?
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested Improvement
+      description: How should the documentation be improved?
+    validations:
+      required: false

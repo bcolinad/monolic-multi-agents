@@ -1,0 +1,88 @@
+"""Application configuration via Pydantic Settings.
+
+Reads from environment variables and .env file. Fails fast on missing
+required values at startup.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ── Environment ──────────────────────────────────
+    app_env: Literal["local", "staging", "production"] = "local"
+    app_debug: bool = False
+    app_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # ── AWS ──────────────────────────────────────────
+    aws_region: str = "us-east-1"
+    aws_endpoint_url: str | None = None
+
+    # ── Bedrock ──────────────────────────────────────
+    bedrock_model_id: str = "us.anthropic.claude-sonnet-4-20250514"
+    bedrock_embedding_model_id: str = "amazon.titan-embed-text-v2:0"
+    bedrock_max_tokens: int = 4096
+    bedrock_temperature: float = Field(default=0.3, ge=0.0, le=1.0)
+
+    # ── DynamoDB ─────────────────────────────────────
+    dynamodb_sessions_table: str = "agent_sessions"
+    dynamodb_checkpoints_table: str = "langgraph_checkpoints"
+    dynamodb_checkpoint_writes_table: str = "langgraph_checkpoint_writes"
+    dynamodb_memory_store_table: str = "memory_store"
+
+    # ── OpenSearch ───────────────────────────────────
+    opensearch_endpoint: str = "http://localhost:9200"
+    opensearch_index: str = "knowledge_base"
+    opensearch_username: str = "admin"
+    opensearch_password: str = "Admin123!"  # noqa: S105
+
+    # ── Redis ────────────────────────────────────────
+    redis_url: str = "redis://localhost:6379/0"
+    redis_facts_prefix: str = "facts:"
+    redis_stream_name: str = "fact_audit"
+    redis_cache_ttl: int = 3600
+
+    # ── LangSmith ───────────────────────────────────
+    langsmith_api_key: str = ""
+    langsmith_project: str = "research-analyst-agent"
+    langsmith_tracing: bool = True
+
+    # ── DeepEval ─────────────────────────────────────
+    deepeval_api_key: str = ""
+
+    # ── API Server ───────────────────────────────────
+    api_host: str = "0.0.0.0"  # noqa: S104
+    api_port: int = 8000
+    api_workers: int = 1
+
+    @model_validator(mode="after")
+    def _validate_production(self) -> Settings:
+        """Ensure production has required secrets."""
+        if self.app_env == "production" and not self.langsmith_api_key:
+            raise ValueError("LANGSMITH_API_KEY is required in production")
+        return self
+
+    @property
+    def is_local(self) -> bool:
+        """Check if running in local development mode."""
+        return self.app_env == "local"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings singleton."""
+    return Settings()

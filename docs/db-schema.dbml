@@ -1,0 +1,82 @@
+// Research Analyst Agent — Database Schema
+// Render at https://dbdiagram.io
+
+// ── DynamoDB Tables ─────────────────────────────────
+
+Table agent_sessions {
+  session_id varchar [pk, note: "ULID"]
+  user_id varchar [not null]
+  query text [not null]
+  status varchar [not null, note: "in_progress | completed | failed"]
+  created_at varchar [not null, note: "Unix timestamp"]
+  updated_at varchar [not null, note: "Unix timestamp"]
+
+  indexes {
+    (user_id, created_at) [name: "user_id-index", note: "GSI"]
+  }
+}
+
+Table langgraph_checkpoints {
+  thread_id varchar [pk, note: "Session thread ID"]
+  checkpoint_id varchar [pk, note: "Checkpoint sequence"]
+  parent_id varchar
+  checkpoint blob [note: "Serialized LangGraph state"]
+  metadata text [note: "JSON metadata"]
+
+  indexes {
+    (thread_id, checkpoint_id) [pk]
+  }
+}
+
+Table langgraph_checkpoint_writes {
+  thread_id varchar [pk]
+  write_id varchar [pk, note: "Write sequence"]
+  task_id varchar
+  channel varchar
+  value blob [note: "Serialized channel value"]
+
+  indexes {
+    (thread_id, write_id) [pk]
+  }
+}
+
+Table memory_store {
+  namespace varchar [pk, note: "e.g. user_id:preferences"]
+  key varchar [pk]
+  value text [note: "JSON serialized memory"]
+  created_at varchar
+  updated_at varchar
+
+  indexes {
+    (namespace, key) [pk]
+  }
+}
+
+// ── Redis Data Structures ───────────────────────────
+
+// Sorted Sets: facts:{entity}
+// Score: valid_from (Unix timestamp)
+// Value: JSON { entity, attribute, value, valid_from, valid_to, recorded_at, source, supersedes }
+
+// Streams: fact_audit
+// Fields: entity, attribute, value, recorded_at, action
+
+// Key-Value: user_context:{user_id}
+// Value: JSON { user_id, preferences, past_queries }
+// TTL: REDIS_CACHE_TTL (default 3600s)
+
+// Key-Value: memory:{user_id}:{namespace}:{key}
+// Value: JSON (arbitrary memory value)
+// TTL: REDIS_CACHE_TTL
+
+// ── OpenSearch Index ────────────────────────────────
+
+// Index: knowledge_base
+// Mappings:
+//   text: text (full-text searchable)
+//   vector_field: knn_vector (dimension: 1024, HNSW, L2)
+//   metadata: object (source, page, etc.)
+
+// ── Relationships ───────────────────────────────────
+
+Ref: agent_sessions.session_id - langgraph_checkpoints.thread_id

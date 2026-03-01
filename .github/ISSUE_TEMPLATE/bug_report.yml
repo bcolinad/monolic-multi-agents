@@ -1,0 +1,83 @@
+name: Bug Report
+description: Report a bug or unexpected behavior
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please fill out the sections below so we can reproduce and fix it.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Git commit SHA or Docker image tag
+      placeholder: e.g. abc1234 or v0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the system is affected?
+      options:
+        - Agent Graph
+        - Tools (search_knowledge_base)
+        - Tools (query_temporal_facts)
+        - Tools (store_fact)
+        - Tools (get_user_context)
+        - API (FastAPI)
+        - Memory (DynamoDB)
+        - Memory (OpenSearch)
+        - Memory (Redis)
+        - Bedrock / LLM
+        - Delivery (Email MCP)
+        - Delivery (Slack MCP)
+        - Observability (LangSmith / DeepEval / CloudWatch)
+        - Infrastructure (Docker / CDK / CI)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of the bug.
+      placeholder: What happened? What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to reproduce the behavior.
+      placeholder: |
+        1. Send POST to /api/v1/research with body ...
+        2. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output
+      description: Paste relevant logs or stack traces.
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, Docker version, AWS region, etc.
+      placeholder: |
+        - OS: macOS 15.3
+        - Python: 3.12.8
+        - Docker: 27.x
+        - Region: us-east-1
+    validations:
+      required: false

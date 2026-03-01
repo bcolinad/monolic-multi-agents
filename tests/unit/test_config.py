@@ -1,0 +1,71 @@
+"""Unit tests for application configuration."""
+
+from __future__ import annotations
+
+import pytest
+
+from src.config import Settings
+
+
+class TestSettings:
+    """Tests for the Settings Pydantic model."""
+
+    def test_default_settings(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Default settings should load with local defaults."""
+        monkeypatch.delenv("APP_ENV", raising=False)
+        monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+        settings = Settings(_env_file=None)  # type: ignore[call-arg]
+        assert settings.app_env == "local"
+        assert settings.app_debug is False
+        assert settings.aws_region == "us-east-1"
+        assert settings.bedrock_model_id == "us.anthropic.claude-sonnet-4-20250514"
+        assert settings.redis_url == "redis://localhost:6379/0"
+
+    def test_is_local_property(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """is_local should return True for local env."""
+        monkeypatch.delenv("APP_ENV", raising=False)
+        settings = Settings(app_env="local", _env_file=None)  # type: ignore[call-arg]
+        assert settings.is_local is True
+
+    def test_is_local_false_for_production(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """is_local should return False for production env."""
+        monkeypatch.delenv("APP_ENV", raising=False)
+        settings = Settings(
+            app_env="production",
+            langsmith_api_key="test-key",
+            _env_file=None,  # type: ignore[call-arg]
+        )
+        assert settings.is_local is False
+
+    def test_production_requires_langsmith_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Production env should require LANGSMITH_API_KEY."""
+        monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+        with pytest.raises(ValueError, match="LANGSMITH_API_KEY"):
+            Settings(
+                app_env="production",
+                langsmith_api_key="",
+                _env_file=None,  # type: ignore[call-arg]
+            )
+
+    def test_production_with_langsmith_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Production env should work with LANGSMITH_API_KEY set."""
+        monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+        settings = Settings(
+            app_env="production",
+            langsmith_api_key="lsv2_test_key",
+            _env_file=None,  # type: ignore[call-arg]
+        )
+        assert settings.app_env == "production"
+        assert settings.langsmith_api_key == "lsv2_test_key"
+
+    def test_temperature_validation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Temperature must be between 0.0 and 1.0."""
+        monkeypatch.delenv("BEDROCK_TEMPERATURE", raising=False)
+        settings = Settings(bedrock_temperature=0.5, _env_file=None)  # type: ignore[call-arg]
+        assert settings.bedrock_temperature == 0.5
+
+        with pytest.raises(ValueError):
+            Settings(bedrock_temperature=1.5, _env_file=None)  # type: ignore[call-arg]
+
+        with pytest.raises(ValueError):
+            Settings(bedrock_temperature=-0.1, _env_file=None)  # type: ignore[call-arg]
