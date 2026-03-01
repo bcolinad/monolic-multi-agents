@@ -4,7 +4,8 @@ Metrics: AnswerRelevancy (>=0.7), Faithfulness (>=0.8),
 Hallucination (<=0.3).
 
 Each test invokes a real LLM provider (configured via env vars) with the
-agent's analysis prompt and evaluates the output quality.
+agent's analysis prompt and evaluates the output quality. The SAME provider
+is used as the DeepEval judge — no OpenAI key required.
 
 Run with: make test-evals
 CI: separate job, continue-on-error: true.
@@ -13,12 +14,12 @@ CI: separate job, continue-on-error: true.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import pytest
 
 from src.agent.utils import strip_markdown_fences
-from src.config import get_settings
 
 # ── Sample research data ─────────────────────────────────────────────────
 
@@ -45,21 +46,8 @@ _RETRIEVAL_CONTEXT = [
 _CONTEXT_BLOCK = "\n\n".join(f"[Document] {doc}" for doc in _RETRIEVAL_CONTEXT)
 
 
-def _skip_if_no_deepeval_key() -> None:
-    """Skip if DEEPEVAL_API_KEY is not configured."""
-    settings = get_settings()
-    if not settings.deepeval_api_key:
-        pytest.skip("DEEPEVAL_API_KEY not set — run with make test-evals")
-
-
 def _get_eval_provider() -> tuple[str, str]:
-    """Return (provider, model_id) from settings or skip.
-
-    Reads EVAL_LLM_PROVIDER and EVAL_LLM_MODEL_ID env vars.
-    Falls back to bedrock with the default Claude model.
-    """
-    import os
-
+    """Return (provider, model_id) from env vars or skip."""
     provider = os.environ.get("EVAL_LLM_PROVIDER", "bedrock")
     model_id = os.environ.get(
         "EVAL_LLM_MODEL_ID",
@@ -68,6 +56,37 @@ def _get_eval_provider() -> tuple[str, str]:
     if not model_id:
         pytest.skip("EVAL_LLM_MODEL_ID not set")
     return provider, model_id
+
+
+def _build_judge_model(provider: str, model_id: str) -> Any:
+    """Build a DeepEval judge from our LLM provider (no OpenAI key needed)."""
+    from deepeval.models.base_model import DeepEvalBaseLLM
+
+    from src.integrations.llm import get_llm_for_provider
+
+    class LangChainJudge(DeepEvalBaseLLM):
+        """Wrap a LangChain BaseChatModel for DeepEval judging."""
+
+        def __init__(self, llm_provider: str, llm_model_id: str) -> None:
+            self._provider = llm_provider
+            self._model_id = llm_model_id
+            self._llm = get_llm_for_provider(llm_provider, llm_model_id)
+
+        def load_model(self) -> object:
+            return self._llm
+
+        def generate(self, prompt: str) -> str:
+            response = self._llm.invoke(prompt)
+            return response.content if isinstance(response.content, str) else str(response.content)
+
+        async def a_generate(self, prompt: str) -> str:
+            response = await self._llm.ainvoke(prompt)
+            return response.content if isinstance(response.content, str) else str(response.content)
+
+        def get_model_name(self) -> str:
+            return f"{self._provider}/{self._model_id}"
+
+    return LangChainJudge(provider, model_id)
 
 
 async def _invoke_analysis(provider: str, model_id: str) -> dict[str, Any]:
@@ -106,8 +125,8 @@ class TestOutputQuality:
     """DeepEval LLM evaluation tests.
 
     These tests invoke a real LLM provider and evaluate the output
-    quality using DeepEval metrics. They require DEEPEVAL_API_KEY
-    and valid cloud credentials, and are run as a separate CI job.
+    quality using DeepEval metrics. The SAME provider is used as the
+    judge model — no OpenAI key required.
 
     Configure the provider via env vars:
       EVAL_LLM_PROVIDER=bedrock|vertexai
@@ -120,8 +139,8 @@ class TestOutputQuality:
 
         Metric: AnswerRelevancy >= 0.7
         """
-        _skip_if_no_deepeval_key()
         provider, model_id = _get_eval_provider()
+        judge = _build_judge_model(provider, model_id)
 
         from deepeval import assert_test
         from deepeval.metrics import AnswerRelevancyMetric
@@ -135,7 +154,7 @@ class TestOutputQuality:
             actual_output=eval_output,
             retrieval_context=_RETRIEVAL_CONTEXT,
         )
-        metric = AnswerRelevancyMetric(threshold=0.7)
+        metric = AnswerRelevancyMetric(threshold=0.7, model=judge)
         assert_test(test_case, [metric])
 
     @pytest.mark.asyncio
@@ -144,8 +163,8 @@ class TestOutputQuality:
 
         Metric: Faithfulness >= 0.8
         """
-        _skip_if_no_deepeval_key()
         provider, model_id = _get_eval_provider()
+        judge = _build_judge_model(provider, model_id)
 
         from deepeval import assert_test
         from deepeval.metrics import FaithfulnessMetric
@@ -159,7 +178,7 @@ class TestOutputQuality:
             actual_output=eval_output,
             retrieval_context=_RETRIEVAL_CONTEXT,
         )
-        metric = FaithfulnessMetric(threshold=0.8)
+        metric = FaithfulnessMetric(threshold=0.8, model=judge)
         assert_test(test_case, [metric])
 
     @pytest.mark.asyncio
@@ -168,8 +187,8 @@ class TestOutputQuality:
 
         Metric: Hallucination <= 0.3
         """
-        _skip_if_no_deepeval_key()
         provider, model_id = _get_eval_provider()
+        judge = _build_judge_model(provider, model_id)
 
         from deepeval import assert_test
         from deepeval.metrics import HallucinationMetric
@@ -183,5 +202,5 @@ class TestOutputQuality:
             actual_output=eval_output,
             context=_RETRIEVAL_CONTEXT,
         )
-        metric = HallucinationMetric(threshold=0.3)
+        metric = HallucinationMetric(threshold=0.3, model=judge)
         assert_test(test_case, [metric])

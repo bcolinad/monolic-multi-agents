@@ -2,7 +2,8 @@
 """Standalone diagnostic script for DeepEval integration.
 
 Invokes a real LLM provider (Bedrock or Vertex AI) via the agent's analysis
-prompt, then evaluates the output with DeepEval metrics.
+prompt, then evaluates the output with DeepEval metrics — using the SAME
+provider as the judge (no OpenAI key required).
 
 Usage:
     uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0
@@ -53,11 +54,47 @@ def _print_header(provider: str, model_id: str) -> None:
     print("=" * 60)  # noqa: T201
     print("  DeepEval — LLM Output Quality Diagnostic")  # noqa: T201
     print("=" * 60)  # noqa: T201
-    print(f"  Provider : {provider}")  # noqa: T201
-    print(f"  Model    : {model_id}")  # noqa: T201
-    print(f"  Topic    : {SAMPLE_TOPIC[:50]}...")  # noqa: T201
-    print(f"  DeepEval : {'configured' if settings.deepeval_api_key else 'NOT configured'}")  # noqa: T201
+    print(f"  Provider  : {provider}")  # noqa: T201
+    print(f"  Model     : {model_id}")  # noqa: T201
+    print("  Judge     : same provider (no OpenAI key needed)")  # noqa: T201
+    print(f"  Topic     : {SAMPLE_TOPIC[:50]}...")  # noqa: T201
+    print(f"  DeepEval  : {'configured' if settings.deepeval_api_key else 'NOT configured'}")  # noqa: T201
     print()  # noqa: T201
+
+
+def _build_judge_model(provider: str, model_id: str) -> object:
+    """Build a DeepEval judge model that uses Bedrock or Vertex AI.
+
+    DeepEval defaults to OpenAI for judging. We wrap our existing LangChain
+    LLM so the same provider evaluates the output — no OpenAI key needed.
+    """
+    from deepeval.models.base_model import DeepEvalBaseLLM
+
+    from src.integrations.llm import get_llm_for_provider
+
+    class LangChainJudge(DeepEvalBaseLLM):
+        """Wrap a LangChain BaseChatModel for DeepEval judging."""
+
+        def __init__(self, llm_provider: str, llm_model_id: str) -> None:
+            self._provider = llm_provider
+            self._model_id = llm_model_id
+            self._llm = get_llm_for_provider(llm_provider, llm_model_id)
+
+        def load_model(self) -> object:
+            return self._llm
+
+        def generate(self, prompt: str) -> str:
+            response = self._llm.invoke(prompt)
+            return response.content if isinstance(response.content, str) else str(response.content)
+
+        async def a_generate(self, prompt: str) -> str:
+            response = await self._llm.ainvoke(prompt)
+            return response.content if isinstance(response.content, str) else str(response.content)
+
+        def get_model_name(self) -> str:
+            return f"{self._provider}/{self._model_id}"
+
+    return LangChainJudge(provider, model_id)
 
 
 async def _invoke_llm(provider: str, model_id: str) -> str:
@@ -94,8 +131,9 @@ def _run_deepeval_metrics(
     topic: str,
     actual_output: str,
     retrieval_context: list[str],
+    judge_model: object,
 ) -> list[str]:
-    """Run all DeepEval metrics and return a list of errors (empty = all pass)."""
+    """Run all DeepEval metrics using the same provider as judge."""
     from deepeval.metrics import (
         AnswerRelevancyMetric,
         FaithfulnessMetric,
@@ -122,10 +160,11 @@ def _run_deepeval_metrics(
         context=retrieval_context,
     )
 
+    # Pass judge_model to each metric so it uses Bedrock/VertexAI, not OpenAI
     metrics: list[tuple[str, object, object]] = [
-        ("AnswerRelevancy (>= 0.7)", AnswerRelevancyMetric(threshold=0.7), relevancy_case),
-        ("Faithfulness    (>= 0.8)", FaithfulnessMetric(threshold=0.8), faithfulness_case),
-        ("Hallucination   (<= 0.3)", HallucinationMetric(threshold=0.3), hallucination_case),
+        ("AnswerRelevancy (>= 0.7)", AnswerRelevancyMetric(threshold=0.7, model=judge_model), relevancy_case),
+        ("Faithfulness    (>= 0.8)", FaithfulnessMetric(threshold=0.8, model=judge_model), faithfulness_case),
+        ("Hallucination   (<= 0.3)", HallucinationMetric(threshold=0.3, model=judge_model), hallucination_case),
     ]
 
     for name, metric, test_case in metrics:
@@ -152,6 +191,8 @@ def main() -> int:
         print("Usage: uv run python scripts/test_deepeval.py <provider> <model_id>")  # noqa: T201
         print()  # noqa: T201
         print("  Providers: bedrock, vertexai")  # noqa: T201
+        print("  Judge: uses the SAME provider (no OpenAI key needed)")  # noqa: T201
+        print()  # noqa: T201
         print("  Examples:")  # noqa: T201
         print("    uv run python scripts/test_deepeval.py bedrock us.anthropic.claude-sonnet-4-20250514-v1:0")  # noqa: T201
         print("    uv run python scripts/test_deepeval.py vertexai gemini-2.0-flash")  # noqa: T201
@@ -166,10 +207,10 @@ def main() -> int:
     # ── 1. Check DeepEval API key ─────────────────────────
     print("[1] Checking DeepEval API key ...")  # noqa: T201
     if not settings.deepeval_api_key:
-        print("  FAIL — DEEPEVAL_API_KEY not set")  # noqa: T201
-        print("  Set it with: export DEEPEVAL_API_KEY=your-key-here")  # noqa: T201
-        return 1
-    print("  OK — DEEPEVAL_API_KEY is set")  # noqa: T201
+        print("  WARN — DEEPEVAL_API_KEY not set (dashboard logging disabled)")  # noqa: T201
+        print("  Metrics will still run locally using your provider as judge")  # noqa: T201
+    else:
+        print("  OK — DEEPEVAL_API_KEY is set")  # noqa: T201
 
     # ── 2. Check DeepEval imports ─────────────────────────
     print()  # noqa: T201
@@ -180,6 +221,7 @@ def main() -> int:
             FaithfulnessMetric,
             HallucinationMetric,
         )
+        from deepeval.models.base_model import DeepEvalBaseLLM  # noqa: F401
         from deepeval.test_case import LLMTestCase  # noqa: F401
 
         print("  OK — deepeval imported successfully")  # noqa: T201
@@ -188,18 +230,28 @@ def main() -> int:
         print("  Install with: uv sync --group dev")  # noqa: T201
         return 1
 
-    # ── 3. Invoke LLM ────────────────────────────────────
+    # ── 3. Build judge model ──────────────────────────────
     print()  # noqa: T201
-    print(f"[3] Invoking {provider} ({model_id}) with analysis prompt ...")  # noqa: T201
+    print(f"[3] Building judge model from {provider}/{model_id} ...")  # noqa: T201
+    try:
+        judge_model = _build_judge_model(provider, model_id)
+        print(f"  OK — Judge model: {judge_model.get_model_name()}")  # type: ignore[union-attr]  # noqa: T201
+    except Exception as exc:
+        print(f"  FAIL — Could not build judge: {type(exc).__name__}: {exc}")  # noqa: T201
+        return 1
+
+    # ── 4. Invoke LLM ────────────────────────────────────
+    print()  # noqa: T201
+    print(f"[4] Invoking {provider} ({model_id}) with analysis prompt ...")  # noqa: T201
     try:
         actual_output = asyncio.run(_invoke_llm(provider, model_id))
     except Exception as exc:
         print(f"  FAIL — LLM invocation failed: {type(exc).__name__}: {exc}")  # noqa: T201
         return 1
 
-    # ── 4. Validate JSON structure ────────────────────────
+    # ── 5. Validate JSON structure ────────────────────────
     print()  # noqa: T201
-    print("[4] Validating LLM output structure ...")  # noqa: T201
+    print("[5] Validating LLM output structure ...")  # noqa: T201
     data = _validate_json_structure(actual_output)
     if data is None:
         print("  FAIL — Output is not valid JSON")  # noqa: T201
@@ -212,10 +264,9 @@ def main() -> int:
     print(f"  OK — Valid JSON with {len(findings)} findings, confidence={confidence}")  # noqa: T201
     print(f"  Summary: {str(summary)[:120]}...")  # noqa: T201
 
-    # ── 5. Run DeepEval metrics ───────────────────────────
+    # ── 6. Run DeepEval metrics ───────────────────────────
     print()  # noqa: T201
-    print("[5] Running DeepEval metrics against LLM output ...")  # noqa: T201
-    # Use the summary + key_findings as the "actual_output" for evaluation
+    print(f"[6] Running DeepEval metrics (judge: {provider}/{model_id}) ...")  # noqa: T201
     eval_output = f"{summary}\n\nKey findings:\n" + "\n".join(
         f"- {f}" for f in (findings if isinstance(findings, list) else [])
     )
@@ -224,6 +275,7 @@ def main() -> int:
         topic=SAMPLE_TOPIC,
         actual_output=eval_output,
         retrieval_context=SAMPLE_RETRIEVAL_CONTEXT,
+        judge_model=judge_model,
     )
 
     # ── Summary ───────────────────────────────────────────
