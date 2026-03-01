@@ -230,6 +230,7 @@ docs/
   architecture.md           # Eraser.io diagram-as-code
   db-schema.dbml            # dbdiagram.io schema
 ```
+
 ## Documentation
 
 - **API Docs** — `http://localhost:8000/docs` (Swagger, auto-generated)
