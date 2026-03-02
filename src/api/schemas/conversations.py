@@ -24,6 +24,8 @@ class ConversationSummary(BaseModel):
     llm_client_type: str | None = Field(default=None, description="LLM provider (e.g. bedrock)")
     llm_client_model_id: str | None = Field(default=None, description="Model ID used for the session")
     latency_ms: int | None = Field(default=None, description="End-to-end execution time in milliseconds")
+    intent: str = Field(default="", description="Classified intent (e.g. research_only, research_and_delivery)")
+    routed_agents: list[str] = Field(default_factory=list, description="Ordered list of agents invoked")
 
 
 class ConversationListResponse(BaseModel):
@@ -61,6 +63,7 @@ class ConversationDetailResponse(ConversationSummary):
     result: ResearchResult | None = Field(default=None, description="Research analysis result")
     cost: ConversationCostSummary | None = Field(default=None, description="Cost data for this session")
     agent_logs: list[AgentLogEntry] = Field(default_factory=list, description="Agent execution audit trail")
+    routing_decision: str = Field(default="", description="Human-readable routing explanation")
 
 
 class ConversationDeleteResponse(BaseModel):

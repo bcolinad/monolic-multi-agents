@@ -1,4 +1,4 @@
-"""Node: deliver_email — Send formatted email via Email MCP.
+"""Node: deliver_email — Send formatted email via aiosmtplib.
 
 Fail-open: errors are logged but do not block the pipeline.
 """
@@ -15,10 +15,12 @@ from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
+_FAILURE_PHRASES = ("not enabled", "not configured", "delivery failed")
+
 
 @traced_node("deliver_email")
 async def deliver_email(state: VoiceState) -> dict[str, Any]:
-    """Deliver analysis via Email MCP.
+    """Deliver analysis via Email.
 
     Attempts to send the formatted email. Fails open — errors
     are recorded in state but do not stop the pipeline.
@@ -48,7 +50,8 @@ async def deliver_email(state: VoiceState) -> dict[str, Any]:
         recipient = state.get("user_email") or settings.email_from_address or ""
 
         result = await email_send.ainvoke({"to": recipient, "subject": subject, "body": body})
-        delivered = all(phrase not in str(result).lower() for phrase in ("not configured", "not enabled", "pending"))
+        result_lower = str(result).lower()
+        delivered = not any(phrase in result_lower for phrase in _FAILURE_PHRASES)
 
         log.info("deliver_email_complete", delivered=delivered)
         return {

@@ -35,6 +35,8 @@ class EvaluationResponse(BaseModel):
     output_tokens: int = 0
     latency_ms: int = 0
     iteration_count: int = 0
+    intent: str = ""
+    routed_agents: list[str] = Field(default_factory=list)
     error: str | None = None
     langsmith_run_id: str | None = None
     created_at: str = ""

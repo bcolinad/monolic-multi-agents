@@ -42,6 +42,9 @@ def _mock_conversation(
     llm_client_model_id: str | None = None,
     latency_ms: int | None = None,
     result: dict[str, Any] | None = None,
+    intent: str | None = None,
+    routed_agents: str | None = None,
+    routing_decision: str | None = None,
 ) -> dict[str, Any]:
     """Return a mock conversation dict."""
     item: dict[str, Any] = {
@@ -60,6 +63,12 @@ def _mock_conversation(
         item["latency_ms"] = latency_ms
     if result is not None:
         item["result"] = result
+    if intent is not None:
+        item["intent"] = intent
+    if routed_agents is not None:
+        item["routed_agents"] = routed_agents
+    if routing_decision is not None:
+        item["routing_decision"] = routing_decision
     return item
 
 
@@ -287,6 +296,45 @@ class TestGetConversation:
         assert data["cost"]["total_cost"] == 0.003
         assert data["cost"]["invocation_count"] == 2
         assert data["latency_ms"] == 4567
+
+    @pytest.mark.asyncio
+    async def test_detail_includes_routing_metadata(self, auth_client: AsyncClient) -> None:
+        """Should return intent, routed_agents, and routing_decision when available."""
+        conv = _mock_conversation(
+            "sess-1",
+            intent="research_and_delivery",
+            routed_agents='["brain", "voice"]',
+            routing_decision="Intent classified as research_and_delivery.",
+        )
+
+        with (
+            patch("src.api.routes.conversations.get_conversation", return_value=conv),
+            patch("src.api.routes.conversations.get_session_cost", return_value=None),
+        ):
+            response = await auth_client.get("/api/v1/conversations/sess-1")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["intent"] == "research_and_delivery"
+        assert data["routed_agents"] == ["brain", "voice"]
+        assert data["routing_decision"] == "Intent classified as research_and_delivery."
+
+    @pytest.mark.asyncio
+    async def test_detail_routing_metadata_defaults_for_legacy(self, auth_client: AsyncClient) -> None:
+        """Should default routing fields for legacy sessions without routing metadata."""
+        conv = _mock_conversation("sess-1")
+
+        with (
+            patch("src.api.routes.conversations.get_conversation", return_value=conv),
+            patch("src.api.routes.conversations.get_session_cost", return_value=None),
+        ):
+            response = await auth_client.get("/api/v1/conversations/sess-1")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["intent"] == ""
+        assert data["routed_agents"] == []
+        assert data["routing_decision"] == ""
 
     @pytest.mark.asyncio
     async def test_detail_without_result_or_cost_returns_null(self, auth_client: AsyncClient) -> None:

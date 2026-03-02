@@ -33,6 +33,64 @@ class TestEvaluationEndpoints:
         assert data["evaluations"] == []
 
     @pytest.mark.asyncio
+    async def test_evaluation_response_includes_routing_fields(self) -> None:
+        """Should include intent and routed_agents in evaluation responses."""
+        from typing import Any
+
+        from src.api.auth.dependencies import get_current_user
+
+        mock_record = {
+            "evaluation_id": "eval-1",
+            "session_id": "sess-1",
+            "user_id": "test-user",
+            "query": "Test query",
+            "topic": "test",
+            "model_id": "test-model",
+            "provider": "bedrock",
+            "relevancy_score": "0.9",
+            "faithfulness_score": "0.8",
+            "hallucination_score": "0.1",
+            "confidence_score": "0.85",
+            "relevancy_passed": True,
+            "faithfulness_passed": True,
+            "hallucination_passed": True,
+            "intent": "research_and_delivery",
+            "routed_agents": ["brain", "voice"],
+            "input_tokens": 100,
+            "output_tokens": 50,
+            "latency_ms": 500,
+            "iteration_count": 1,
+            "error": None,
+            "langsmith_run_id": None,
+            "created_at": "2026-01-01T00:00:00Z",
+            "evaluated_at": "2026-01-01T00:00:00Z",
+        }
+
+        async def _fake_user() -> dict[str, Any]:
+            return {"user_id": "test-user", "email": "test@example.com"}
+
+        app.dependency_overrides[get_current_user] = _fake_user
+        try:
+            with patch(
+                "src.self_improvement.evaluation.repository.get_evaluation_record",
+                return_value=mock_record,
+            ):
+                transport = ASGITransport(app=app)
+                async with AsyncClient(
+                    transport=transport,
+                    base_url="http://test",
+                    headers={"Authorization": "Bearer fake-token"},
+                ) as client:
+                    response = await client.get("/api/v1/self-improvement/evaluations/eval-1")
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["intent"] == "research_and_delivery"
+            assert data["routed_agents"] == ["brain", "voice"]
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
+    @pytest.mark.asyncio
     async def test_get_evaluation_not_found(self) -> None:
         """Should return 404 for nonexistent evaluation."""
         transport = ASGITransport(app=app)

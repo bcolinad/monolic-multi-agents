@@ -30,6 +30,7 @@ Before writing or modifying ANY code, read the relevant skill(s) from `.agents/s
 | `docker/**`, `docker-compose.yml` | `docker-expert` |
 | `.github/workflows/**` | `github-actions-templates` |
 | `pyproject.toml`, `uv.lock` | `uv-package-manager` |
+| `scripts/upload_prompts_*.py` | See `.claude/rules/03-prompt-upload-sync.md` |
 | Project structure changes | `python-project-structure` |
 
 ## How to Use

@@ -80,6 +80,20 @@ async def get_conversation_detail(
     if item["user_id"] != user["user_id"]:
         raise HTTPException(status_code=403, detail="Not authorized to view this conversation")
 
+    # Deserialize routing metadata
+    import json
+
+    raw_routed = item.pop("routed_agents", "[]")
+    if isinstance(raw_routed, str):
+        try:
+            item["routed_agents"] = json.loads(raw_routed)
+        except (json.JSONDecodeError, TypeError):
+            item["routed_agents"] = []
+    else:
+        item["routed_agents"] = raw_routed if isinstance(raw_routed, list) else []
+
+    routing_decision = item.pop("routing_decision", "")
+
     # Build research result from stored data (pop to avoid duplicate kwarg)
     raw_result = item.pop("result", None)
     research_result = ResearchResult(**raw_result) if raw_result else None
@@ -116,7 +130,13 @@ async def get_conversation_detail(
         for entry in agent_log_items
     ]
 
-    return ConversationDetailResponse(**item, result=research_result, cost=cost_summary, agent_logs=agent_logs)
+    return ConversationDetailResponse(
+        **item,
+        result=research_result,
+        cost=cost_summary,
+        agent_logs=agent_logs,
+        routing_decision=routing_decision,
+    )
 
 
 @router.delete(

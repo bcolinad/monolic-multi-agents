@@ -41,11 +41,10 @@ class SupervisorRequest(BaseModel):
         json_schema_extra={
             "examples": [
                 {
-                    "query": "What are the latest developments in quantum computing?",
+                    "query": "Research AI trends and send to #general",
                     "max_iterations": 3,
                     "llm_client_type": "bedrock",
                     "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
-                    "deliver": True,
                 }
             ]
         }
@@ -58,13 +57,20 @@ class SupervisorRequest(BaseModel):
     llm_client_model_fallback_id: str | None = Field(
         default=None, min_length=1, description="Optional fallback model ID"
     )
-    deliver: bool = Field(default=True, description="Whether to invoke Voice agent for delivery")
 
 
 class SupervisorResponse(BaseModel):
     """Response body for the supervisor endpoint."""
 
     session_id: str = Field(description="Unique session identifier")
+    status: str = Field(
+        default="completed",
+        description="Execution status: 'completed', 'clarification_needed', or 'failed'",
+    )
+    intent: str = Field(default="research_only", description="Classified intent from the supervisor")
+    clarification_needed: str | None = Field(
+        default=None, description="Clarification message when intent is 'clarification_needed'"
+    )
     summary: str = Field(description="Executive summary")
     key_findings: list[str] = Field(default_factory=list, description="Key findings")
     temporal_changes: list[dict[str, Any]] = Field(default_factory=list)

@@ -149,6 +149,44 @@ async def update_session_status(
         raise
 
 
+async def update_session_routing(
+    session_id: str,
+    intent: str,
+    routed_agents: list[str],
+    routing_decision: str,
+) -> None:
+    """Persist routing metadata onto the agent_sessions item.
+
+    Args:
+        session_id: Session to update.
+        intent: Classified intent (e.g. ``"research_only"``).
+        routed_agents: Ordered list of agents invoked.
+        routing_decision: Human-readable routing explanation.
+    """
+    log = logger.bind(session_id=session_id)
+    import json
+
+    try:
+        table = get_sessions_table()
+        table.update_item(
+            Key={"session_id": session_id},
+            UpdateExpression=(
+                "SET intent = :intent, routed_agents = :ra, "
+                "routing_decision = :rd, updated_at = :ts"
+            ),
+            ExpressionAttributeValues={
+                ":intent": intent,
+                ":ra": json.dumps(routed_agents),
+                ":rd": routing_decision,
+                ":ts": str(time.time()),
+            },
+        )
+        log.info("session_routing_saved", intent=intent, routed_agents=routed_agents)
+    except Exception as exc:
+        log.error("session_routing_save_failed", error=str(exc))
+        raise
+
+
 async def save_session_result(session_id: str, result: dict[str, Any]) -> None:
     """Persist the research result dict onto the agent_sessions item.
 

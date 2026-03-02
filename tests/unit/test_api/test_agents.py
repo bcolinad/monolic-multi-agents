@@ -75,10 +75,11 @@ def _register_mock_agents() -> None:
             ],
             "routed_agents": ["brain", "voice"],
             "routing_decision": (
-                "Brain agent completed research successfully. "
-                "Routing to Voice agent for delivery via Slack and Email "
-                "because deliver=True was requested."
+                "Intent classified as 'research_and_delivery'. "
+                "Routing to Voice agent for delivery."
             ),
+            "intent": "research_and_delivery",
+            "clarification_needed": "",
             "error": None,
         }
     )
@@ -154,6 +155,7 @@ class TestRunSupervisor:
             patch("src.api.routes.agents.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.agents.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.agents.save_session_result", new_callable=AsyncMock),
+            patch("src.api.routes.agents.update_session_routing", new_callable=AsyncMock) as mock_routing,
         ):
             resp = await auth_client.post(
                 "/api/v1/agents/supervisor",
@@ -167,8 +169,53 @@ class TestRunSupervisor:
         data = resp.json()
         assert data["summary"] == "Test summary"
         assert data["routed_agents"] == ["brain", "voice"]
-        assert "deliver=True" in data["routing_decision"]
+        assert data["status"] == "completed"
+        assert data["intent"] == "research_and_delivery"
         assert len(data["agent_logs"]) == 1
+        mock_routing.assert_called_once()
+        call_args = mock_routing.call_args
+        assert call_args[0][1] == "research_and_delivery"
+        assert call_args[0][2] == ["brain", "voice"]
+
+    @pytest.mark.asyncio
+    async def test_supervisor_clarification_needed(self, auth_client: AsyncClient) -> None:
+        registry = AgentRegistry()
+        mock_supervisor = MagicMock()
+        mock_supervisor.ainvoke = AsyncMock(
+            return_value={
+                "brain_result": {},
+                "voice_result": {},
+                "agent_logs": [],
+                "routed_agents": [],
+                "routing_decision": "Clarification needed",
+                "intent": "clarification_needed",
+                "clarification_needed": "Please provide an email address or Slack channel.",
+                "error": None,
+            }
+        )
+        registry.register(
+            AgentMetadata(name="supervisor", description="Orchestrator"),
+            mock_supervisor,
+        )
+
+        with (
+            patch("src.api.routes.agents.save_session_metadata", new_callable=AsyncMock),
+            patch("src.api.routes.agents.update_session_status", new_callable=AsyncMock),
+            patch("src.api.routes.agents.update_session_routing", new_callable=AsyncMock),
+        ):
+            resp = await auth_client.post(
+                "/api/v1/agents/supervisor",
+                json={
+                    "query": "Send the report",
+                    "llm_client_model_id": "test-model",
+                },
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "clarification_needed"
+        assert data["intent"] == "clarification_needed"
+        assert "email" in data["clarification_needed"].lower()
 
 
 class TestRunVoice:

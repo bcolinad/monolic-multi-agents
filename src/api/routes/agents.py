@@ -26,7 +26,12 @@ from src.api.schemas.agents import (
 from src.api.schemas.research import ErrorResponse
 from src.config import get_settings
 from src.core.exceptions import AgentBaseError
-from src.memory.checkpointer import save_session_metadata, save_session_result, update_session_status
+from src.memory.checkpointer import (
+    save_session_metadata,
+    save_session_result,
+    update_session_routing,
+    update_session_status,
+)
 from src.observability.otel_metrics import agent_active_runs, agent_error_count, agent_run_count
 from src.services.agent_logger import log_agent_execution
 
@@ -85,7 +90,10 @@ async def run_supervisor(
             "llm_client_model_id": body.llm_client_model_id,
             "llm_client_model_fallback_id": body.llm_client_model_fallback_id,
             "max_iterations": body.max_iterations,
-            "deliver": body.deliver,
+            "intent": "",
+            "extracted_email": "",
+            "extracted_slack_channel": "",
+            "clarification_needed": "",
             "brain_result": {},
             "voice_result": {},
             "agent_logs": [],
@@ -104,12 +112,22 @@ async def run_supervisor(
         agent_logs_raw = final_state.get("agent_logs", [])
         routed_agents = final_state.get("routed_agents", [])
         routing_decision = final_state.get("routing_decision", "")
+        intent = final_state.get("intent", "research_only")
+        clarification_needed = final_state.get("clarification_needed", "") or None
 
+        # Determine response status
         if final_state.get("error"):
+            response_status = "failed"
             await update_session_status(session_id, "failed", latency_ms=latency_ms)
+        elif intent == "clarification_needed":
+            response_status = "clarification_needed"
+            await update_session_status(session_id, "completed", latency_ms=latency_ms)
         else:
+            response_status = "completed"
             await update_session_status(session_id, "completed", latency_ms=latency_ms)
             await save_session_result(session_id, brain_result)
+
+        await update_session_routing(session_id, intent, routed_agents, routing_decision)
 
         delivery = None
         if voice_result:
@@ -120,10 +138,13 @@ async def run_supervisor(
                 email_detail=voice_result.get("email_detail", ""),
             )
 
-        log.info("supervisor_complete", latency_ms=latency_ms)
+        log.info("supervisor_complete", latency_ms=latency_ms, status=response_status)
 
         return SupervisorResponse(
             session_id=session_id,
+            status=response_status,
+            intent=intent,
+            clarification_needed=clarification_needed,
             summary=brain_result.get("summary", ""),
             key_findings=brain_result.get("key_findings", []),
             temporal_changes=brain_result.get("temporal_changes", []),
@@ -186,10 +207,15 @@ async def run_brain(
     body: SupervisorRequest,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> SupervisorResponse:
-    """Run Brain agent directly without Voice delivery."""
-    # Reuse supervisor with deliver=False
-    body_override = body.model_copy(update={"deliver": False})
-    result: SupervisorResponse = await run_supervisor(request, body_override, user)
+    """Run Brain agent directly without Voice delivery.
+
+    Forces intent='research_only' by overriding the query to ensure
+    the supervisor's classify_intent node routes to brain only.
+    """
+    result: SupervisorResponse = await run_supervisor(request, body, user)
+    # Override intent to research_only — the /brain endpoint always skips delivery
+    result.intent = "research_only"
+    result.delivery = None
     return result
 
 

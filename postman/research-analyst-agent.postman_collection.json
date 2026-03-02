@@ -205,6 +205,12 @@
                   "    pm.test('Has latency_ms field', function () {",
                   "        pm.expect(data).to.have.property('latency_ms');",
                   "    });",
+                  "    pm.test('Has routing metadata fields', function () {",
+                  "        pm.expect(data).to.have.property('intent');",
+                  "        pm.expect(data).to.have.property('routed_agents');",
+                  "        pm.expect(data.routed_agents).to.be.an('array');",
+                  "        pm.expect(data).to.have.property('routing_decision');",
+                  "    });",
                   "}"
                 ]
               }
@@ -433,7 +439,11 @@
                   "        pm.expect(data.agent_logs).to.be.an('array');",
                   "        pm.expect(data.agent_logs.length).to.be.above(0);",
                   "    });",
-                  "    pm.test('Has delivery status when deliver=true', function () {",
+                  "    pm.test('Has status and intent fields', function () {",
+                  "        pm.expect(data.status).to.be.a('string');",
+                  "        pm.expect(data.intent).to.be.a('string');",
+                  "    });",
+                  "    pm.test('Has delivery status when voice is routed', function () {",
                   "        if (data.routed_agents.includes('voice')) {",
                   "            pm.expect(data.delivery).to.not.be.null;",
                   "            pm.expect(data.delivery).to.have.property('slack_delivered');",
@@ -459,7 +469,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"llm_client_model_fallback_id\": null,\n  \"deliver\": true\n}"
+              "raw": "{\n  \"query\": \"Research AI trends and send to #general\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"llm_client_model_fallback_id\": null\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/v1/agents/supervisor",
@@ -486,8 +496,8 @@
                   "        pm.expect(data.routed_agents).to.include('brain');",
                   "        pm.expect(data.routed_agents).to.not.include('voice');",
                   "    });",
-                  "    pm.test('Routing decision mentions deliver=False', function () {",
-                  "        pm.expect(data.routing_decision).to.include('deliver=False');",
+                  "    pm.test('Intent is research_only for brain endpoint', function () {",
+                  "        pm.expect(data.intent).to.equal('research_only');",
                   "    });",
                   "    pm.test('No delivery status for brain-only', function () {",
                   "        pm.expect(data.delivery).to.be.null;",

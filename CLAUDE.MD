@@ -2,7 +2,7 @@
 
 ## Project
 
-Single research agent ("The Brain") built with LangChain + LangGraph on AWS Bedrock (Claude Sonnet 4). Researches topics, retrieves knowledge, tracks the evolution of facts over time, and produces structured analysis. Delivers results via Email MCP and Slack MCP.
+Multi-agent research and delivery system built with LangChain + LangGraph on AWS Bedrock (Claude Sonnet 4). An intelligent **Supervisor** agent uses LLM-powered intent classification to orchestrate two sub-agents: **Brain** (research and analysis) and **Voice** (Slack/Email delivery). Researches topics, retrieves knowledge, tracks the evolution of facts over time, produces structured analysis, and delivers results via `slack_sdk` and `aiosmtplib`.
 
 ## Tech Stack
 
@@ -11,7 +11,7 @@ Single research agent ("The Brain") built with LangChain + LangGraph on AWS Bedr
 - **Package Manager:** uv (NEVER pip, poetry, pipenv, conda)
 - **Web Framework:** FastAPI (async)
 - **LLM Abstraction Layer:** LangChain (`langchain_core`, `langchain_aws`, `langchain_community`)
-- **Agent Orchestration:** LangGraph (StateGraph) — built on top of LangChain
+- **Agent Orchestration:** LangGraph (StateGraph) — Supervisor → Brain + Voice
 - **Foundation Model:** AWS Bedrock — Claude Sonnet 4 (`us.anthropic.claude-sonnet-4-20250514-v1:0`)
 - **Embeddings:** Amazon Titan Embed v2 (`amazon.titan-embed-text-v2:0`) via LangChain `BedrockEmbeddings`
 
@@ -53,7 +53,7 @@ Single research agent ("The Brain") built with LangChain + LangGraph on AWS Bedr
 - **Local AWS Emulation:** LocalStack
 - **IaC:** AWS CDK (Python)
 - **CI/CD:** GitHub Actions
-- **MCP Integrations:** Email MCP (send results) + Slack MCP (post updates)
+- **Delivery Integrations:** Slack (`slack_sdk` AsyncWebClient) + Email (`aiosmtplib`)
 
 ## LangChain + LangGraph Relationship
 
@@ -76,8 +76,14 @@ Use LangChain components INSIDE LangGraph nodes. Always import from modern packa
 | `query_temporal_facts` | Redis sorted sets | ZRANGEBYSCORE for time-range queries. Returns fact evolution chain for an entity. |
 | `store_fact` | Redis + Streams | Stores fact with bi-temporal metadata (valid_from/to, recorded_at, supersedes). Audit via Streams. |
 | `get_user_context` | dict / Redis | Retrieves user preferences and past query summaries for personalization. |
+| `classify_intent` | LLM (Supervisor) | Classifies query into `research_only`, `delivery_only`, `research_and_delivery`, or `clarification_needed`; extracts email/Slack channel. |
+| `slack_send_message` | Slack API (`slack_sdk`) | Sends formatted Slack messages via `AsyncWebClient.chat_postMessage()`. |
+| `email_send` | SMTP (`aiosmtplib`) | Sends formatted HTML email via `aiosmtplib.send()` with TLS. |
 
-**Output:** Typed `AnalysisResult` — `summary`, `key_findings`, `temporal_changes`, `confidence`, `sources`.
+**Output:** `SupervisorResponse` (wraps `AnalysisResult` + delivery status + routing metadata) or direct `AnalysisResult` for Brain-only calls.
+
+**Supervisor prompts:** `src/agents/supervisor/prompts/` (classify_intent)
+**Voice prompts:** `src/agents/voice/prompts/` (format_message)
 
 ## Golden Rule
 

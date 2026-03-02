@@ -11,6 +11,9 @@ Table agent_sessions {
   llm_client_type varchar [note: "LLM provider (e.g. bedrock, vertexai)"]
   llm_client_model_id varchar [note: "Model ID used for the session"]
   result text [note: "JSON — AnalysisResult dict (summary, key_findings, confidence, etc.)"]
+  intent varchar [note: "Classified intent (research_only, delivery_only, research_and_delivery, clarification_needed)"]
+  routed_agents text [note: "JSON list of agent names invoked in order"]
+  routing_decision text [note: "Human-readable routing explanation"]
   latency_ms int [note: "End-to-end research execution time in milliseconds"]
   created_at varchar [not null, note: "Unix timestamp"]
   updated_at varchar [not null, note: "Unix timestamp"]
@@ -139,6 +142,8 @@ Table evaluation_records {
   relevancy_passed bool
   faithfulness_passed bool
   hallucination_passed bool
+  intent varchar [note: "Classified intent from supervisor routing"]
+  routed_agents text [note: "JSON list of agent names invoked"]
   input_tokens int
   output_tokens int
   latency_ms int
@@ -232,6 +237,10 @@ Table prompt_proposals {
 // Sorted Sets: quality:{prompt_name}
 // Score: Unix timestamp
 // Value: JSON { relevancy_score, faithfulness_score, hallucination_score, confidence_score, timestamp }
+
+// Key-Value: jwt_blacklist:{jti}
+// Value: "1" (revoked token marker)
+// TTL: jwt_access_token_expire_minutes * 60
 
 // ── OpenSearch Index ────────────────────────────────
 

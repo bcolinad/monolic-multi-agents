@@ -43,6 +43,10 @@ dependencies = [
     "slowapi>=0.1.9",
     # HTTP client
     "httpx>=0.28.0",
+    # Slack SDK (async)
+    "slack_sdk>=3.33.0",
+    # Async SMTP
+    "aiosmtplib>=3.0.0",
     # Authentication
     "PyJWT>=2.9.0",
     "bcrypt>=4.2.0",
@@ -156,6 +160,8 @@ module = [
     "deepeval.*",
     "redis.*",
     "fakeredis.*",
+    "slack_sdk.*",
+    "aiosmtplib.*",
     "moto.*",
     "opentelemetry.*",
 ]

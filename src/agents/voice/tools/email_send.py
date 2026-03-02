@@ -1,4 +1,4 @@
-"""Tool: email_send — Send an email via Email MCP."""
+"""Tool: email_send — Send an email via aiosmtplib."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ async def email_send(to: str, subject: str, body: str) -> str:
         body: Email body (HTML supported).
 
     Returns:
-        Status string indicating success or placeholder state.
+        Status string indicating success or failure.
     """
     from src.config import get_settings
 
@@ -36,9 +36,35 @@ async def email_send(to: str, subject: str, body: str) -> str:
         return "Email MCP not configured — missing SMTP host"
 
     logger.info(
-        "email_send_pending",
+        "email_send_sending",
         to=to,
         subject=subject[:100],
         body_length=len(body),
     )
-    return "Email MCP integration pending — email not sent"
+
+    try:
+        from email.mime.multipart import MIMEMultipart
+        from email.mime.text import MIMEText
+
+        import aiosmtplib
+
+        msg = MIMEMultipart("alternative")
+        msg["From"] = settings.email_from_address
+        msg["To"] = to
+        msg["Subject"] = subject
+        msg.attach(MIMEText(body, "html"))
+
+        await aiosmtplib.send(
+            msg,
+            hostname=settings.email_smtp_host,
+            port=settings.email_smtp_port,
+            username=settings.email_smtp_user or None,
+            password=settings.email_smtp_password or None,
+            start_tls=True,
+        )
+
+        logger.info("email_send_success", to=to, subject=subject[:100])
+        return f"Email sent to {to}"
+    except Exception as exc:
+        logger.error("email_send_failed", to=to, error=str(exc))
+        return f"Email delivery failed: {exc}"

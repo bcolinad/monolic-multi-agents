@@ -25,7 +25,12 @@ class SupervisorState(TypedDict):
         llm_client_model_id: Model ID for the LLM provider.
         llm_client_model_fallback_id: Optional fallback model ID.
         max_iterations: Maximum research iterations.
-        deliver: Whether to invoke the Voice agent for delivery.
+        intent: Classified intent from LLM routing
+            ("research_only", "delivery_only", "research_and_delivery",
+            "clarification_needed").
+        extracted_email: Email address extracted from user query (or empty).
+        extracted_slack_channel: Slack channel extracted from user query (or empty).
+        clarification_needed: Message explaining what info is missing (or empty).
         brain_result: AnalysisResult dict from Brain agent.
         voice_result: Delivery status dict from Voice agent.
         agent_logs: List of AgentLogEntry dicts for audit trail.
@@ -44,7 +49,10 @@ class SupervisorState(TypedDict):
     llm_client_model_id: str
     llm_client_model_fallback_id: str | None
     max_iterations: int
-    deliver: bool
+    intent: str
+    extracted_email: str
+    extracted_slack_channel: str
+    clarification_needed: str
     brain_result: dict[str, Any]
     voice_result: dict[str, Any]
     agent_logs: list[dict[str, Any]]

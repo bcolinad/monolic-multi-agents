@@ -116,6 +116,8 @@ async def evaluate_run(
     provider: str,
     final_state: dict[str, Any],
     settings: Settings,
+    intent: str = "",
+    routed_agents: list[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate a completed agent run and persist the results.
 
@@ -164,6 +166,8 @@ async def evaluate_run(
     duration = time.monotonic() - start
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
+    import json as _json
+
     record: dict[str, Any] = {
         "evaluation_id": evaluation_id,
         "session_id": session_id,
@@ -172,6 +176,8 @@ async def evaluate_run(
         "topic": topic,
         "model_id": model_id,
         "provider": provider,
+        "intent": intent,
+        "routed_agents": _json.dumps(routed_agents or []),
         "relevancy_score": str(scores["relevancy_score"]),
         "faithfulness_score": str(scores["faithfulness_score"]),
         "hallucination_score": str(scores["hallucination_score"]),
