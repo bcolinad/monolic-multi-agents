@@ -100,8 +100,11 @@ make migrate-create   # Create new Alembic migration
 2. Write/update tests per `.agents/skills/python-testing-patterns/`
 3. `make test` — must pass ≥85% coverage
 4. Fix failures immediately
-5. Update docs if behavior/schema/architecture changed
+5. **MANDATORY — Sync documentation** (see `.claude/rules/02-documentation-sync.md` for the full mapping):
+   - If API endpoints, schemas, or request/response fields changed → update `postman/` collection (request bodies + test scripts)
+   - If agent graphs, nodes, state, tools, or routing changed → update `docs/architecture.md` (diagram + text)
+   - If DB schema changed → update `docs/db-schema.dbml` + create Alembic migration
+   - If architecture, features, or response shape changed → update `README.md`
+   - If env vars added/renamed/removed → update `.env.example` and remind user to sync `.env`
 6. `make lint` — must pass clean
-7. If DB schema changed → create Alembic migration + update `docs/db-schema.dbml`
-8. If API endpoints or schemas changed → update `postman/` collection and environment files
-9. If env vars added/renamed/removed → update `.env.example` and remind user to sync `.env`
+7. **Do NOT consider the task complete until all applicable docs are in sync with the code**

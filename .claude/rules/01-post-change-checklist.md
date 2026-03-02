@@ -82,9 +82,11 @@ uv sync              # for core deps
 uv sync --extra dev  # for dev deps
 ```
 
-## 5. Documentation Updates (CONDITIONAL)
+## 5. Documentation Updates (MANDATORY when applicable)
 
-After any code modification, check whether `README.md` and/or files in `docs/` need updating. Use the table below to determine what to update based on what changed.
+**This step is NOT optional.** After any code modification that affects API, agents, state, schemas, or env vars, the corresponding documentation MUST be updated in the same task. See `.claude/rules/02-documentation-sync.md` for the full enforcement rule.
+
+Use the tables below to determine what to update based on what changed.
 
 ### README.md
 
