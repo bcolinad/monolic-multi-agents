@@ -28,6 +28,7 @@ from typing import Any
 from src.agents.brain.prompts.analyze import ANALYSIS_SYSTEM_PROMPT, ANALYSIS_USER_TEMPLATE
 from src.agents.brain.prompts.map_reduce import MAP_SYSTEM_PROMPT, MAP_USER_TEMPLATE
 from src.agents.brain.prompts.research import RESEARCH_SYSTEM_PROMPT, RESEARCH_USER_TEMPLATE
+from src.agents.supervisor.prompts.classify_intent import CLASSIFY_INTENT_SYSTEM, CLASSIFY_INTENT_USER
 
 PROMPTS: dict[str, dict[str, Any]] = {
     "research_system": {
@@ -67,6 +68,18 @@ PROMPTS: dict[str, dict[str, Any]] = {
         "input_variables": [
             {"name": "topic", "description": "The research topic"},
             {"name": "chunk", "description": "A single document chunk to summarize"},
+        ],
+    },
+    "classify_intent_system": {
+        "description": "System prompt for supervisor intent classification",
+        "content": CLASSIFY_INTENT_SYSTEM,
+        "input_variables": [],
+    },
+    "classify_intent_user": {
+        "description": "User template for supervisor intent classification",
+        "content": CLASSIFY_INTENT_USER,
+        "input_variables": [
+            {"name": "query", "description": "The user query to classify"},
         ],
     },
 }

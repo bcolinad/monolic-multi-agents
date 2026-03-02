@@ -1,4 +1,4 @@
-"""Node: deliver_slack — Send formatted message to Slack via MCP.
+"""Node: deliver_slack — Send formatted message to Slack via slack_sdk.
 
 Fail-open: errors are logged but do not block the pipeline.
 """
@@ -15,16 +15,18 @@ from src.observability.spans import traced_node
 
 logger = structlog.get_logger(__name__)
 
+_FAILURE_PHRASES = ("not enabled", "not configured", "delivery failed", "api error")
+
 
 @traced_node("deliver_slack")
 async def deliver_slack(state: VoiceState) -> dict[str, Any]:
-    """Deliver analysis via Slack MCP.
+    """Deliver analysis via Slack.
 
     Attempts to send the formatted Slack message. Fails open — errors
     are recorded in state but do not stop the pipeline.
 
     Args:
-        state: Current voice agent state with slack_message.
+        state: Current voice agent state with slack_message and slack_blocks.
 
     Returns:
         Updated state with slack_delivered and slack_delivery_detail.
@@ -44,9 +46,15 @@ async def deliver_slack(state: VoiceState) -> dict[str, Any]:
 
         settings = get_settings()
         channel = state.get("slack_channel") or settings.slack_default_channel or "research-updates"
+        blocks: list[dict[str, Any]] = state.get("slack_blocks", [])
 
-        result = await slack_send_message.ainvoke({"channel": channel, "message": message})
-        delivered = all(phrase not in str(result).lower() for phrase in ("not configured", "not enabled", "pending"))
+        invoke_kwargs: dict[str, Any] = {"channel": channel, "message": message}
+        if blocks:
+            invoke_kwargs["blocks"] = blocks
+
+        result = await slack_send_message.ainvoke(invoke_kwargs)
+        result_lower = str(result).lower()
+        delivered = not any(phrase in result_lower for phrase in _FAILURE_PHRASES)
 
         log.info("deliver_slack_complete", delivered=delivered)
         return {

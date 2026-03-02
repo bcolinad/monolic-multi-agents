@@ -28,7 +28,8 @@ class VoiceState(TypedDict):
         user_email: User's email for email delivery.
         slack_channel: Target Slack channel.
         analysis_result: Input from Brain agent (AnalysisResult dict).
-        slack_message: Formatted Slack message.
+        slack_message: Formatted Slack message (plain-text fallback).
+        slack_blocks: Slack Block Kit blocks for rich formatting.
         email_body: Formatted HTML email body.
         email_subject: Email subject line.
         slack_delivered: Whether Slack delivery succeeded.
@@ -49,6 +50,7 @@ class VoiceState(TypedDict):
     slack_channel: str
     analysis_result: dict[str, Any]
     slack_message: str
+    slack_blocks: list[dict[str, Any]]
     email_body: str
     email_subject: str
     slack_delivered: bool

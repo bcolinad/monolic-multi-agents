@@ -1,4 +1,10 @@
-"""Prompt template for formatting analysis results into delivery messages."""
+"""Prompt template for formatting analysis results into delivery messages.
+
+.. deprecated::
+    Formatting is now deterministic via ``src.agents.voice.formatters``.
+    This module is retained for backward compatibility but is no longer
+    used by the Voice agent pipeline.
+"""
 
 from __future__ import annotations
 

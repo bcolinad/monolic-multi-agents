@@ -45,8 +45,10 @@ Prompt Manager [shape: rectangle, color: purple, label: "Prompt Management\n(Clo
 
 // ── Supervisor Agent ──────────────────────────
 Supervisor Agent [shape: rectangle, color: teal, label: "Supervisor (LangGraph StateGraph)"] {
+  classify_intent [shape: rounded, label: "classify_intent\n(LLM-powered)"]
+  route_after_classify [shape: rounded, label: "route_after_classify"]
   invoke_brain [shape: rounded, label: "invoke_brain"]
-  route [shape: rounded, label: "route\n(deterministic)"]
+  route_after_brain [shape: rounded, label: "route_after_brain"]
   invoke_voice [shape: rounded, label: "invoke_voice"]
   finalize [shape: rounded, label: "finalize"]
 }
@@ -70,7 +72,7 @@ Source Attribution [shape: rectangle, color: green, label: "Source Attribution P
 
 // ── Voice Agent ────────────────────────────────
 Voice Agent [shape: rectangle, color: orange, label: "Voice Agent (LangGraph StateGraph)"] {
-  prepare_delivery [shape: rounded, label: "prepare_delivery\n(LLM formatting)"]
+  prepare_delivery [shape: rounded, label: "prepare_delivery\n(deterministic formatters)"]
   deliver_slack [shape: rounded, label: "deliver_slack\n(fail-open)"]
   deliver_email [shape: rounded, label: "deliver_email\n(fail-open)"]
   confirm_delivery [shape: rounded, label: "confirm_delivery"]
@@ -124,8 +126,8 @@ Redis [shape: cylinder, color: red] {
 }
 
 // Delivery
-Email MCP [shape: hexagon, color: teal]
-Slack MCP [shape: hexagon, color: teal]
+Slack API [shape: hexagon, color: teal, label: "Slack API\n(slack_sdk)"]
+SMTP Server [shape: hexagon, color: teal, label: "SMTP Server\n(aiosmtplib)"]
 
 // Observability
 LangSmith [shape: rectangle, color: gray, label: "LangSmith\n(LLM Tracing)"]
@@ -159,15 +161,20 @@ FastAPI -> Brain Agent [label: "/agents/brain (direct)"]
 FastAPI -> Voice Agent [label: "/agents/voice (direct)"]
 
 // ── Supervisor Flow ─────────────────────────────
-invoke_brain -> route
-route -> invoke_voice [label: "deliver=true\n& success"]
-route -> finalize [label: "deliver=false\nor error"]
+classify_intent -> route_after_classify [label: "JSON intent"]
+route_after_classify -> invoke_brain [label: "research_only\nor research_and_delivery"]
+route_after_classify -> invoke_voice [label: "delivery_only\n(with destination)"]
+route_after_classify -> finalize [label: "clarification_needed"]
+invoke_brain -> route_after_brain
+route_after_brain -> invoke_voice [label: "intent=\nresearch_and_delivery"]
+route_after_brain -> finalize [label: "intent=\nresearch_only\nor error"]
 invoke_voice -> finalize
 finalize -> Client [label: "SupervisorResponse"]
 
 // Supervisor delegates to sub-agents
+classify_intent -> LLM Router [label: "classify query\nintent"]
 invoke_brain -> Brain Agent [label: "invoke graph"]
-invoke_voice -> Voice Agent [label: "invoke graph\n(query, llm_client_type,\nllm_client_model_id,\nllm_client_model_fallback_id)"]
+invoke_voice -> Voice Agent [label: "invoke graph\n(extracted_email,\nextracted_slack_channel,\nquery, llm config)"]
 
 // ── Brain Agent Flow ────────────────────────────
 intake -> research
@@ -196,8 +203,8 @@ deliver_slack -> slack_send_message
 deliver_email -> email_send
 slack_send_message -> MCP Config [label: "check enabled"]
 email_send -> MCP Config [label: "check enabled"]
-slack_send_message -> Slack MCP [label: "if configured"]
-email_send -> Email MCP [label: "if configured"]
+slack_send_message -> Slack API [label: "if configured\n(AsyncWebClient)"]
+email_send -> SMTP Server [label: "if configured\n(aiosmtplib)"]
 
 // ── Data Stores ─────────────────────────────────
 search_knowledge_base -> OpenSearch
@@ -208,7 +215,7 @@ get_user_context -> Redis
 // ── LLM Calls ───────────────────────────────────
 research -> LLM Router
 analyze -> LLM Router
-prepare_delivery -> LLM Router [label: "format messages\n(configurable model\nw/ fallback)"]
+// prepare_delivery uses deterministic formatters (no LLM call)
 LLM Router -> AWS Bedrock
 LLM Router -> Vertex AI [label: "alt provider"]
 LLM Router -> Cost Tracker [label: "record usage"]
@@ -256,37 +263,56 @@ Self Improvement API -> Self Improvement
 
 ## Multi-Agent Architecture
 
-The system uses three LangGraph agents orchestrated by a deterministic Supervisor:
+The system uses three LangGraph agents orchestrated by an intelligent Supervisor with LLM-powered intent classification:
 
 ### Supervisor Agent
 
-**Responsibility:** Orchestrate the flow between Brain (research) and Voice (delivery) agents. Track which agents were invoked and why (`routed_agents`, `routing_decision`). Aggregate results and audit logs into a single `SupervisorResponse`.
+**Responsibility:** Classify user intent via LLM, route between Brain (research) and Voice (delivery) agents, extract delivery details (email addresses, Slack channels) from the query, return clarification responses when delivery info is missing. Track which agents were invoked and why (`routed_agents`, `routing_decision`). Aggregate results and audit logs into a single `SupervisorResponse`.
 
-Deterministic routing (no LLM for routing decisions):
+LLM-powered intent classification routing:
 
 ```
-Entry -> invoke_brain -> route -> invoke_voice -> finalize -> END
-                                  (deliver=false) -> finalize -> END
+Entry -> classify_intent -> route_after_classify -> {
+  invoke_brain -> route_after_brain -> {invoke_voice | finalize}
+  invoke_voice -> finalize
+  finalize (clarification / error)
+} -> END
 ```
 
-- **invoke_brain** — delegates to the Brain Agent graph, collects `brain_result` and `agent_logs`; records `"brain"` in `routed_agents` and builds `routing_decision` explaining why it routes to voice or finalizes
-- **route** — deterministic: routes to `invoke_voice` if `deliver=true` and Brain succeeded, otherwise to `finalize`
-- **invoke_voice** — delegates to the Voice Agent graph, passes full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`) plus `query`, `user_email`, `slack_channel`; appends `"voice"` to `routed_agents`
+- **classify_intent** — uses `invoke_llm_with_fallback` with `CLASSIFY_INTENT_PROMPT` to classify the query into one of: `research_only`, `delivery_only`, `research_and_delivery`, `clarification_needed`; extracts email addresses and Slack channels from the query text
+- **route_after_classify** — routes to `invoke_brain` for research intents, `invoke_voice` for delivery-only (when destination is available), or `finalize` for clarification needed
+- **invoke_brain** — delegates to the Brain Agent graph, collects `brain_result` and `agent_logs`; records `"brain"` in `routed_agents` and builds `routing_decision`
+- **route_after_brain** — routes to `invoke_voice` if `intent=research_and_delivery` and Brain succeeded, otherwise to `finalize`
+- **invoke_voice** — delegates to the Voice Agent graph, passes `extracted_email`, `extracted_slack_channel`, full LLM config, and `query`; appends `"voice"` to `routed_agents`
 - **finalize** — combines brain and voice results into the final `SupervisorResponse`
+
+#### Intent Classification
+
+The Supervisor classifies every query into one of four intents:
+
+| Intent | Description | Example Query |
+|--------|-------------|---------------|
+| `research_only` | Research/analysis with no delivery | "What is quantum computing?" |
+| `delivery_only` | Deliver a previous result (no new research) | "Send the report to user@example.com" |
+| `research_and_delivery` | Research AND deliver results | "Research AI trends and send to #general" |
+| `clarification_needed` | Delivery mentioned but no destination provided | "Send the report" (no email/channel) |
 
 #### Routing Transparency
 
-The Supervisor exposes two fields in every response for full decision visibility:
+The Supervisor exposes these fields in every response for full decision visibility:
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `status` | `str` | `"completed"`, `"clarification_needed"`, or `"failed"` |
+| `intent` | `str` | The classified intent |
+| `clarification_needed` | `str \| null` | Message explaining what info is missing |
 | `routed_agents` | `list[str]` | Ordered list of agents invoked (e.g. `["brain", "voice"]` or `["brain"]`) |
 | `routing_decision` | `str` | Human-readable explanation of why the supervisor routed the query to each agent |
 
 Example `routing_decision` values:
-- `"Brain agent completed research successfully. Routing to Voice agent for delivery via Slack and Email because deliver=True was requested."`
-- `"Brain agent completed research successfully. Skipping Voice agent because deliver=False was requested."`
-- `"Brain agent failed (status=failed). Skipping Voice delivery. Error: ..."`
+- `"Intent classified as 'research_and_delivery'. Extracted email: 'user@example.com', Slack channel: '#general'."`
+- `"Brain agent completed research successfully. Routing to Voice agent for delivery (intent=research_and_delivery)."`
+- `"Brain agent completed research successfully. No delivery requested (intent=research_only)."`
 
 ### Brain Agent ("The Brain")
 
@@ -309,7 +335,7 @@ intake -> research -> retrieve_context -> analyze -> format_output -> END
 
 ### Voice Agent
 
-**Responsibility:** Delivery agent. Takes an `AnalysisResult` from the Brain agent and full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`), formats it into Slack/Email messages using the configured LLM (with automatic fallback), and delivers via MCP integrations. Fail-open design ensures delivery errors never block the response.
+**Responsibility:** Delivery agent. Takes an `AnalysisResult` from the Brain agent, formats it into Slack Block Kit messages and professional HTML emails using deterministic formatters (no LLM call), and delivers via MCP integrations. Fail-open design ensures delivery errors never block the response.
 
 Sequential delivery pipeline (fail-open):
 
@@ -317,8 +343,8 @@ Sequential delivery pipeline (fail-open):
 prepare_delivery -> deliver_slack -> deliver_email -> confirm_delivery -> END
 ```
 
-- **prepare_delivery** — uses the configured LLM (from `state.llm_client_type` / `state.llm_client_model_id`, falling back to `settings.voice_model_id`) to format the analysis result into Slack markdown and HTML email; supports automatic fallback via `llm_client_model_fallback_id`; receives the original `query` for personalization context
-- **deliver_slack** — sends via `slack_send_message` tool; reads channel from `state.slack_channel` -> `settings.slack_default_channel` -> `"research-updates"` fallback
+- **prepare_delivery** — uses deterministic formatters (`format_slack_blocks` and `format_email`) to produce Slack Block Kit blocks (header, sections, dividers, context) and professional HTML emails with inline CSS; no LLM call required, making it faster, cheaper, and consistent
+- **deliver_slack** — sends via `slack_send_message` tool with Block Kit blocks for rich formatting and plain-text fallback; reads channel from `state.slack_channel` -> `settings.slack_default_channel` -> `"research-updates"` fallback
 - **deliver_email** — sends via `email_send` tool; reads recipient from `state.user_email` -> `settings.email_from_address` -> empty fallback
 - **confirm_delivery** — logs final delivery status; errors in delivery nodes never block the pipeline
 
@@ -332,25 +358,25 @@ The Voice agent receives conversation context and LLM configuration from upstrea
 | `llm_client_type` | From `SupervisorState.llm_client_type` | From `VoiceRequest.llm_client_type` |
 | `llm_client_model_id` | From `SupervisorState.llm_client_model_id` | From `VoiceRequest.llm_client_model_id` |
 | `llm_client_model_fallback_id` | From `SupervisorState.llm_client_model_fallback_id` | From `VoiceRequest.llm_client_model_fallback_id` |
-| `user_email` | Empty (not available) | From authenticated user's `email` |
-| `slack_channel` | Empty (uses config default) | From `settings.slack_default_channel` |
+| `user_email` | From `SupervisorState.extracted_email` | From authenticated user's `email` |
+| `slack_channel` | From `SupervisorState.extracted_slack_channel` | From `settings.slack_default_channel` |
 
 ### MCP Tool Configuration
 
-Voice tools follow a three-tier check pattern:
+Voice tools follow a two-tier check pattern before executing real SDK calls:
 
 1. **Enabled check** — `settings.*_mcp_enabled` must be `true`, else returns "not enabled"
 2. **Credentials check** — required credentials (bot token / SMTP host) must be set, else returns "not configured"
-3. **Integration pending** — returns "MCP integration pending" (actual MCP call added when integration is wired)
+3. **Real delivery** — `slack_send_message` uses `slack_sdk.AsyncWebClient.chat_postMessage()`; `email_send` uses `aiosmtplib.send()` with TLS
 
-Delivery nodes detect success by checking that the tool result does NOT contain "not configured", "not enabled", or "pending".
+Delivery nodes detect success by checking that the tool result does NOT contain "not enabled", "not configured", or "delivery failed".
 
-| Tool | Config Flag | Required Credential |
-|------|------------|---------------------|
-| `slack_send_message` | `SLACK_MCP_ENABLED` | `SLACK_BOT_TOKEN` |
-| `slack_search_messages` | `SLACK_MCP_ENABLED` | `SLACK_BOT_TOKEN` |
-| `email_send` | `EMAIL_MCP_ENABLED` | `EMAIL_SMTP_HOST` |
-| `email_search_inbox` | `EMAIL_MCP_ENABLED` | `EMAIL_SMTP_HOST` |
+| Tool | Config Flag | Required Credential | SDK |
+|------|------------|---------------------|-----|
+| `slack_send_message` | `SLACK_MCP_ENABLED` | `SLACK_BOT_TOKEN` | `slack_sdk` `AsyncWebClient` |
+| `slack_search_messages` | `SLACK_MCP_ENABLED` | `SLACK_BOT_TOKEN` | `slack_sdk` `AsyncWebClient` |
+| `email_send` | `EMAIL_MCP_ENABLED` | `EMAIL_SMTP_HOST` | `aiosmtplib` |
+| `email_search_inbox` | `EMAIL_MCP_ENABLED` | `EMAIL_SMTP_HOST` | Stub (IMAP not yet supported) |
 
 ## Data Flow
 
@@ -358,7 +384,8 @@ Delivery nodes detect success by checking that the tool result does NOT contain 
 2. **Client** sends POST /api/v1/agents/supervisor with query and `Authorization: Bearer <token>` header (or legacy `X-API-Key`)
 3. **Middleware** validates JWT Bearer token or API key (dual auth), applies rate limit, attaches security response headers
 4. **FastAPI** creates session, invokes LangGraph Supervisor
-5. **Supervisor** invokes Brain Agent:
+5. **Supervisor** classifies intent via `classify_intent` node (LLM-powered): determines `research_only`, `delivery_only`, `research_and_delivery`, or `clarification_needed`; extracts email addresses and Slack channels from the query
+6. **Supervisor** invokes Brain Agent (if research intent):
    - **intake** validates and extracts topic
    - **research** uses the LLM router (`invoke_llm_with_fallback`) to plan research strategy; router validates model ID against allowlist, invokes the primary model, and falls back to secondary on failure
    - **retrieve_context** calls 3 tools in parallel:
@@ -374,14 +401,14 @@ Delivery nodes detect success by checking that the tool result does NOT contain 
      - **Cost tracking**: token usage is recorded per-session in DynamoDB via atomic counters
      - **Content safety**: Bedrock Guardrails filter content (hate, violence, PII, prompt attacks); Vertex AI Safety Filters block harmful categories
    - **format_output** validates into typed `AnalysisResult`
-6. **Supervisor** records `"brain"` in `routed_agents` and builds `routing_decision` explaining the routing choice; routes based on `deliver` flag and Brain status
-7. If `deliver=true` and Brain succeeded, **Supervisor** invokes Voice Agent with full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`):
-   - **prepare_delivery** formats analysis into Slack markdown and HTML email using the configured LLM (with automatic fallback), with the original `query` for context
-   - **deliver_slack** sends to Slack via MCP tool (checks `SLACK_MCP_ENABLED` and `SLACK_BOT_TOKEN` first)
-   - **deliver_email** sends email via MCP tool (checks `EMAIL_MCP_ENABLED` and `EMAIL_SMTP_HOST` first)
+6. **Supervisor** records `"brain"` in `routed_agents` and builds `routing_decision` explaining the routing choice; routes based on classified `intent` and Brain status
+7. If `intent=research_and_delivery` and Brain succeeded, **Supervisor** invokes Voice Agent with extracted delivery details (`extracted_email`, `extracted_slack_channel`) and full LLM config:
+   - **prepare_delivery** formats analysis into Slack Block Kit blocks and professional HTML email using deterministic formatters (no LLM call)
+   - **deliver_slack** sends to Slack via `slack_sdk` `AsyncWebClient` (checks `SLACK_MCP_ENABLED` and `SLACK_BOT_TOKEN` first)
+   - **deliver_email** sends email via `aiosmtplib` (checks `EMAIL_MCP_ENABLED` and `EMAIL_SMTP_HOST` first)
    - **confirm_delivery** logs final status
    - Supervisor appends `"voice"` to `routed_agents`
-8. **Supervisor** finalizes and returns `SupervisorResponse` with `brain_result`, `delivery` status, `routed_agents`, `routing_decision`, and `agent_logs` audit trail
+8. **Supervisor** finalizes and returns `SupervisorResponse` with `brain_result`, `delivery` status, `status`, `intent`, `clarification_needed`, `routed_agents`, `routing_decision`, and `agent_logs` audit trail
 9. **Self-Improvement** (background, sampled): after agent completes, fires evaluation via `asyncio.create_task`:
    - **Evaluator** runs DeepEval metrics (relevancy, faithfulness, hallucination) in a thread pool
    - Persists `EvaluationRecord` to DynamoDB, posts scores as LangSmith feedback
@@ -394,8 +421,8 @@ Delivery nodes detect success by checking that the tool result does NOT contain 
 
 | Endpoint | Description | What it invokes |
 |----------|-------------|----------------|
-| `POST /api/v1/agents/supervisor` | Full research + delivery flow | Supervisor -> Brain -> Voice |
-| `POST /api/v1/agents/brain` | Research only (no delivery) | Supervisor with `deliver=false` |
+| `POST /api/v1/agents/supervisor` | Full research + delivery flow (LLM-classified intent) | Supervisor -> classify_intent -> Brain -> Voice |
+| `POST /api/v1/agents/brain` | Research only (forces `intent=research_only`) | Supervisor (intent overridden to skip delivery) |
 | `POST /api/v1/agents/voice` | Direct delivery with provided analysis | Voice agent directly |
 | `GET /api/v1/agents/active` | List registered agents with stats | Registry query |
 
@@ -450,6 +477,91 @@ After each successful LLM invocation, the `_log_llm_response` helper in `src/int
 - **Thinking blocks** -- Claude extended thinking returns `content` as a list with `{"type": "thinking", "thinking": "..."}` entries; detected and logged at debug level
 
 This data is emitted as an `llm_invocation_success` structlog event at info level.
+
+## Memory Architecture
+
+```eraser
+// Memory Architecture — Data Stores and Access Patterns
+
+// ── Redis Layer ───────────────────────────────────
+Redis [shape: cylinder, color: red, label: "Redis"] {
+  facts_sorted_sets [shape: rounded, label: "Sorted Sets\nfacts:{entity}\n(bi-temporal facts)"]
+  fact_audit_stream [shape: rounded, label: "Streams\nfact_audit\n(append-only audit)"]
+  session_hash [shape: rounded, label: "Hash\nsession:{user_id}\n(auth sessions, TTL)"]
+  user_context_kv [shape: rounded, label: "KV\nuser_context:{user_id}\n(cached preferences,\nTTL 3600s)"]
+  memory_kv [shape: rounded, label: "KV\nmemory:{user_id}:{ns}:{key}\n(cross-session memory)"]
+  prompt_cache_kv [shape: rounded, label: "KV\nprompt_cache:{provider}:{name}\n(prompt cache, TTL 3600s)"]
+  quality_sorted_sets [shape: rounded, label: "Sorted Sets\nquality:{prompt_name}\n(quality snapshots)"]
+  jwt_blacklist_kv [shape: rounded, label: "KV\njwt_blacklist:{jti}\n(revoked tokens, TTL)"]
+}
+
+// ── DynamoDB Layer (11 tables) ────────────────────
+DynamoDB [shape: cylinder, color: orange, label: "DynamoDB\n(11 tables)"] {
+  agent_sessions [shape: rounded, label: "agent_sessions\n(session metadata\n+ results + routing)"]
+  langgraph_checkpoints [shape: rounded, label: "langgraph_checkpoints\n(LangGraph state)"]
+  langgraph_checkpoint_writes [shape: rounded, label: "langgraph_checkpoint_writes\n(channel writes)"]
+  memory_store [shape: rounded, label: "memory_store\n(cross-session LangMem)"]
+  users [shape: rounded, label: "users\n(user accounts)"]
+  conversation_costs [shape: rounded, label: "conversation_costs\n(token usage/cost,\natomic ADD)"]
+  usage_summary [shape: rounded, label: "usage_summary\n(aggregated stats)"]
+  agent_execution_logs [shape: rounded, label: "agent_execution_logs\n(per-agent audit trail)"]
+  evaluation_records [shape: rounded, label: "evaluation_records\n(DeepEval metrics)"]
+  analysis_reports [shape: rounded, label: "analysis_reports\n(self-improvement\nsummaries)"]
+  prompt_proposals [shape: rounded, label: "prompt_proposals\n(LLM-generated\nprompt improvements)"]
+}
+
+// ── OpenSearch Layer ──────────────────────────────
+OpenSearch [shape: cylinder, color: orange, label: "OpenSearch\nServerless"] {
+  knowledge_base [shape: rounded, label: "knowledge_base\nkNN vector search\n(1024 dims, HNSW, L2)"]
+}
+
+// ── Components that access stores ─────────────────
+Brain Agent [shape: rectangle, color: blue]
+Voice Agent [shape: rectangle, color: orange]
+Supervisor Agent [shape: rectangle, color: teal]
+Auth Middleware [shape: rectangle, color: red]
+Prompt Manager [shape: rectangle, color: purple]
+Self Improvement [shape: rectangle, color: teal, label: "Self-Improvement\nPipeline"]
+Cost Tracker [shape: rectangle, color: yellow]
+LangGraph Runtime [shape: rectangle, color: green]
+
+// ── Connections — Brain Agent ─────────────────────
+Brain Agent -> facts_sorted_sets [label: "query_temporal_facts\nstore_fact"]
+Brain Agent -> fact_audit_stream [label: "store_fact\n(audit)"]
+Brain Agent -> user_context_kv [label: "get_user_context"]
+Brain Agent -> knowledge_base [label: "search_knowledge_base"]
+
+// ── Connections — Voice Agent ─────────────────────
+Voice Agent -> agent_execution_logs [label: "log execution"]
+
+// ── Connections — Supervisor ──────────────────────
+Supervisor Agent -> agent_sessions [label: "save metadata\n+ routing"]
+Supervisor Agent -> agent_execution_logs [label: "log execution"]
+
+// ── Connections — Auth ────────────────────────────
+Auth Middleware -> session_hash [label: "session lookup"]
+Auth Middleware -> jwt_blacklist_kv [label: "token revocation"]
+Auth Middleware -> users [label: "user lookup"]
+
+// ── Connections — Prompt Manager ──────────────────
+Prompt Manager -> prompt_cache_kv [label: "cache prompts"]
+
+// ── Connections — Self-Improvement ────────────────
+Self Improvement -> evaluation_records [label: "persist evals"]
+Self Improvement -> analysis_reports [label: "persist reports"]
+Self Improvement -> prompt_proposals [label: "persist proposals"]
+Self Improvement -> quality_sorted_sets [label: "quality snapshots"]
+
+// ── Connections — Cost Tracker ────────────────────
+Cost Tracker -> conversation_costs [label: "atomic ADD"]
+Cost Tracker -> usage_summary [label: "aggregate"]
+
+// ── Connections — LangGraph Runtime ───────────────
+LangGraph Runtime -> langgraph_checkpoints [label: "state persistence"]
+LangGraph Runtime -> langgraph_checkpoint_writes [label: "channel writes"]
+LangGraph Runtime -> memory_store [label: "cross-session\nmemory"]
+LangGraph Runtime -> memory_kv [label: "Redis cache"]
+```
 
 ## Memory Distribution
 

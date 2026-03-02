@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -24,6 +22,7 @@ def _voice_state(analysis_result: dict[str, Any] | None = None) -> dict[str, Any
         "slack_channel": "",
         "analysis_result": analysis_result or {},
         "slack_message": "",
+        "slack_blocks": [],
         "email_body": "",
         "email_subject": "",
         "slack_delivered": False,
@@ -43,10 +42,11 @@ class TestPrepareDelivery:
         result = await prepare_delivery(state)
 
         assert result["slack_message"] == "No analysis result to deliver."
+        assert result["slack_blocks"] == []
         assert result["error"] is None
 
     @pytest.mark.asyncio
-    async def test_formats_with_llm(self) -> None:
+    async def test_formats_deterministically(self) -> None:
         analysis = {
             "topic": "quantum computing",
             "summary": "Test summary",
@@ -56,42 +56,50 @@ class TestPrepareDelivery:
             "temporal_changes": [],
         }
 
-        mock_response = MagicMock()
-        mock_response.content = json.dumps(
-            {
-                "slack_message": "*Quantum Computing*\nTest summary",
-                "email_body": "<h1>Quantum Computing</h1>",
-                "email_subject": "Research: Quantum Computing",
-            }
-        )
+        result = await prepare_delivery(_voice_state(analysis))
 
-        with patch(
-            "src.agents.voice.nodes.prepare_delivery.invoke_llm_with_fallback",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ):
-            result = await prepare_delivery(_voice_state(analysis))
-
-        assert "Quantum Computing" in result["slack_message"]
+        assert "quantum computing" in result["slack_message"]
+        assert isinstance(result["slack_blocks"], list)
+        assert len(result["slack_blocks"]) > 0
+        assert result["slack_blocks"][0]["type"] == "header"
+        assert "<!DOCTYPE html>" in result["email_body"]
+        assert "quantum computing" in result["email_subject"]
         assert result["error"] is None
 
     @pytest.mark.asyncio
-    async def test_fallback_on_llm_failure(self) -> None:
+    async def test_slack_blocks_contain_findings(self) -> None:
+        analysis = {
+            "topic": "AI Trends",
+            "summary": "AI is evolving.",
+            "key_findings": ["LLMs are growing", "Agents are emerging"],
+            "confidence": 0.9,
+            "sources": [],
+            "temporal_changes": [],
+        }
+
+        result = await prepare_delivery(_voice_state(analysis))
+
+        blocks_text = str(result["slack_blocks"])
+        assert "LLMs are growing" in blocks_text
+        assert "Agents are emerging" in blocks_text
+
+    @pytest.mark.asyncio
+    async def test_email_body_contains_summary(self) -> None:
         analysis = {
             "topic": "test topic",
-            "summary": "Test summary",
+            "summary": "Test summary content here",
             "key_findings": [],
             "confidence": 0.5,
             "sources": [],
             "temporal_changes": [],
         }
 
-        with patch(
-            "src.agents.voice.nodes.prepare_delivery.invoke_llm_with_fallback",
-            new_callable=AsyncMock,
-            side_effect=Exception("LLM error"),
-        ):
-            result = await prepare_delivery(_voice_state(analysis))
+        result = await prepare_delivery(_voice_state(analysis))
 
-        assert "Test summary" in result["slack_message"]
-        assert result["error"] is None
+        assert "Test summary content here" in result["email_body"]
+        assert result["email_subject"] == "Research Analysis: test topic"
+
+    @pytest.mark.asyncio
+    async def test_empty_analysis_slack_blocks_empty(self) -> None:
+        result = await prepare_delivery(_voice_state())
+        assert result["slack_blocks"] == []

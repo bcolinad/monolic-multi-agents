@@ -22,6 +22,7 @@ class TestVoiceState:
             "slack_channel",
             "analysis_result",
             "slack_message",
+            "slack_blocks",
             "email_body",
             "email_subject",
             "slack_delivered",

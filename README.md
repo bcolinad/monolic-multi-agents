@@ -11,9 +11,9 @@ An autonomous AI research agent that investigates topics, retrieves knowledge fr
 
 Most research tasks require pulling information from scattered sources, comparing what changed over time, and synthesizing it into something actionable. This system uses a **multi-agent architecture** with three specialized LangGraph agents:
 
-- **Supervisor** — deterministic orchestrator that routes between agents, tracks which agents were invoked (`routed_agents`) and explains why (`routing_decision`), and aggregates results with full audit trail
+- **Supervisor** — intelligent orchestrator with LLM-powered intent classification that routes between agents, extracts delivery details (email addresses, Slack channels) from queries, returns clarification responses when delivery info is missing, tracks which agents were invoked (`routed_agents`) and explains why (`routing_decision`), and aggregates results with full audit trail
 - **Brain** ("The Brain") — autonomous research agent that plans strategies, retrieves documents and temporal facts, synthesizes analysis with confidence scoring; receives full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`)
-- **Voice** — delivery agent that formats analysis into Slack and Email messages using the same configurable LLM (with automatic fallback) and delivers via MCP integrations
+- **Voice** — delivery agent that formats analysis into Slack and Email messages using the same configurable LLM (with automatic fallback) and delivers via `slack_sdk` and `aiosmtplib`
 
 Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) on top of **AWS Bedrock** (Claude Sonnet 4), the system uses a multi-store memory architecture — DynamoDB for session state, OpenSearch for semantic search, and Redis for temporal fact tracking.
 
@@ -28,7 +28,8 @@ Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) o
 - **Structured output** — every run produces a typed `AnalysisResult` with summary, key findings, temporal changes, confidence score, and sources
 - **Confidence-aware** — the agent assesses its own confidence and can loop back for more research when information is insufficient
 - **Multi-provider LLM support** — supports AWS Bedrock (Claude Sonnet 4) and Google Vertex AI (Gemini 2.0 Flash) with automatic fallback to a secondary model
-- **Configurable MCP delivery** — Voice agent checks `SLACK_MCP_ENABLED` / `EMAIL_MCP_ENABLED` and required credentials before attempting delivery; fail-open design ensures errors never block the response
+- **Real Slack/Email delivery** — Voice agent sends messages via `slack_sdk` (`AsyncWebClient`) and emails via `aiosmtplib` (async SMTP with TLS); config-gated with fail-open design
+- **Intelligent routing** — Supervisor classifies user intent (research_only, delivery_only, research_and_delivery, clarification_needed) via LLM and extracts email addresses and Slack channels from the query
 - **Conversation-aware delivery** — Voice agent receives the original user query, email, and target Slack channel for personalized message formatting
 - **JWT + API key dual authentication** — JWT Bearer token auth with refresh tokens, plus legacy API key fallback; admin user seeded on startup
 - **Cost monitoring** — per-conversation token usage tracking in DynamoDB with atomic counters, configurable pricing per model
@@ -46,6 +47,7 @@ Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) o
 Client -> [JWT/API Key Auth + Rate Limit + Security Headers] -> FastAPI
                                                                   |
                                                           Supervisor Agent
+                                                     (LLM intent classification)
                                                          /               \
                                                    Brain Agent        Voice Agent
                                                    (research)        (delivery)
@@ -59,22 +61,24 @@ Client -> [JWT/API Key Auth + Rate Limit + Security Headers] -> FastAPI
                                                                       |
                                     prepare_delivery -> deliver_slack -> deliver_email -> confirm_delivery
                                          |                   |                 |
-                                    [LLM Haiku]       [MCP Config]      [MCP Config]
-                                                      [Slack MCP]       [Email MCP]
+                                    [Deterministic    [slack_sdk]       [aiosmtplib]
+                                     Formatters]      [Block Kit]       [SMTP Server]
 ```
 
 ### Supervisor Agent
 
-**Responsibility:** Orchestrate the flow between Brain (research) and Voice (delivery) agents. Track which agents were invoked and why. Aggregate results and audit logs.
+**Responsibility:** Classify user intent via LLM, extract delivery details from the query, route between Brain and Voice agents. Returns clarification responses when delivery info is missing. Track which agents were invoked and why. Aggregate results and audit logs.
 
-Deterministic routing (no LLM for routing decisions):
+LLM-powered intent classification routing:
 
-1. **invoke_brain** — delegates to the Brain agent, collects `brain_result` and `agent_logs`; records routing decision
-2. **route** — if `deliver=true` and Brain succeeded, routes to Voice; otherwise skips to finalize
-3. **invoke_voice** — delegates to the Voice agent, passes full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`) plus `query`
-4. **finalize** — combines results into `SupervisorResponse` with `routed_agents` and `routing_decision`
+1. **classify_intent** — uses `invoke_llm_with_fallback` to classify intent (`research_only`, `delivery_only`, `research_and_delivery`, `clarification_needed`) and extract email/channel from the query
+2. **route_after_classify** — routes to `invoke_brain` for research, `invoke_voice` for delivery-only, or `finalize` for clarification
+3. **invoke_brain** — delegates to the Brain agent, collects `brain_result` and `agent_logs`; records routing decision
+4. **route_after_brain** — routes to `invoke_voice` if `intent=research_and_delivery` and Brain succeeded, otherwise to finalize
+5. **invoke_voice** — delegates to the Voice agent, passes `extracted_email`, `extracted_slack_channel`, full LLM config, and `query`
+6. **finalize** — combines results into `SupervisorResponse` with `status`, `intent`, `clarification_needed`, `routed_agents`, and `routing_decision`
 
-The response includes `routed_agents` (e.g. `["brain", "voice"]`) showing which agents ran, and `routing_decision` explaining why.
+The response includes `status` (`completed`, `clarification_needed`, `failed`), `intent`, `routed_agents`, and `routing_decision` explaining why.
 
 ### Brain Agent ("The Brain")
 
@@ -90,11 +94,11 @@ The analyze node can loop back to research (max iterations configurable per requ
 
 ### Voice Agent
 
-**Responsibility:** Delivery agent. Takes an analysis result and LLM config, formats it for Slack/Email, and delivers via MCP. Fail-open design ensures delivery errors never block the response.
+**Responsibility:** Delivery agent. Takes an analysis result, formats it into Slack Block Kit messages and professional HTML emails using deterministic formatters (no LLM call), and delivers via MCP. Fail-open design ensures delivery errors never block the response.
 
-1. **prepare_delivery** — uses the configured LLM (`llm_client_type` / `llm_client_model_id` from the request, with automatic fallback via `llm_client_model_fallback_id`) to format analysis into Slack markdown and HTML email; receives the original `query` for personalization
-2. **deliver_slack** — sends via Slack MCP tool (checks `SLACK_MCP_ENABLED` + `SLACK_BOT_TOKEN` first); reads channel from state, config, or fallback
-3. **deliver_email** — sends via Email MCP tool (checks `EMAIL_MCP_ENABLED` + `EMAIL_SMTP_HOST` first); reads recipient from state, config, or fallback
+1. **prepare_delivery** — uses deterministic formatters to produce Slack Block Kit blocks (headers, sections, dividers, context blocks with confidence) and professional HTML emails with inline CSS (branded header, styled tables, confidence badge); no LLM call required
+2. **deliver_slack** — sends via `slack_sdk` `AsyncWebClient` with Block Kit blocks for rich formatting (checks `SLACK_MCP_ENABLED` + `SLACK_BOT_TOKEN` first); reads channel from state, config, or fallback
+3. **deliver_email** — sends via `aiosmtplib` with TLS (checks `EMAIL_MCP_ENABLED` + `EMAIL_SMTP_HOST` first); reads recipient from state, config, or fallback
 4. **confirm_delivery** — logs final delivery status; fail-open design
 
 ### Source Attribution Pipeline
@@ -140,7 +144,7 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 | Authentication | JWT (PyJWT + bcrypt) + API key dual auth |
 | Content Safety | Bedrock Guardrails + Vertex AI Safety Filters |
 | API Security | Dual auth + slowapi rate limiting + security headers |
-| MCP Integrations | Slack MCP (send/search) + Email MCP (send/search) — config-gated |
+| Delivery | Slack (`slack_sdk` AsyncWebClient) + Email (`aiosmtplib` async SMTP) — config-gated |
 | Database | DynamoDB, OpenSearch Serverless, Redis |
 | Observability | LangSmith + DeepEval + Confident AI + CloudWatch + OpenTelemetry + Jaeger + structlog |
 | Package Manager | uv |
@@ -242,17 +246,16 @@ curl -X POST http://localhost:8000/api/v1/auth/refresh \
 ### Submit a Research Query
 
 ```bash
-# Full flow (research + delivery via Supervisor)
+# Full flow (research + delivery via Supervisor — intent auto-classified)
 curl -X POST http://localhost:8000/api/v1/agents/supervisor \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{
-    "query": "What are the latest developments in quantum computing?",
+    "query": "Research AI trends and send results to user@example.com and #general",
     "max_iterations": 3,
     "llm_client_type": "bedrock",
     "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
-    "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-    "deliver": true
+    "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
   }'
 
 # Research only (no delivery)
@@ -278,6 +281,9 @@ The agent returns a structured `SupervisorResponse`:
 ```json
 {
   "session_id": "01JEXAMPLE",
+  "status": "completed",
+  "intent": "research_and_delivery",
+  "clarification_needed": null,
   "summary": "Quantum computing has seen significant advances in...",
   "key_findings": [
     "IBM announced a 1,121-qubit processor...",
@@ -304,12 +310,12 @@ The agent returns a structured `SupervisorResponse`:
   "topic": "quantum computing",
   "generated_at": "2026-02-28T12:00:00",
   "routed_agents": ["brain", "voice"],
-  "routing_decision": "Brain agent completed research successfully. Routing to Voice agent for delivery via Slack and Email because deliver=True was requested.",
+  "routing_decision": "Intent classified as 'research_and_delivery'. Extracted email: 'user@example.com', Slack channel: '#general'.",
   "delivery": {
-    "slack_delivered": false,
-    "email_delivered": false,
-    "slack_detail": "Slack MCP not enabled — message not sent",
-    "email_detail": "Email MCP not enabled — email not sent"
+    "slack_delivered": true,
+    "email_delivered": true,
+    "slack_detail": "Message sent to #general (ts=1234567890.123)",
+    "email_detail": "Email sent to user@example.com"
   },
   "agent_logs": [
     {
@@ -406,8 +412,9 @@ src/
     base.py                 # AgentMetadata, AgentWrapper
     registry.py             # Singleton agent registry
     supervisor/
-      graph.py              # Supervisor StateGraph (invoke_brain -> route -> invoke_voice -> finalize)
-      state.py              # SupervisorState (query, deliver, brain_result, voice_result, routed_agents, routing_decision, agent_logs)
+      graph.py              # Supervisor StateGraph (classify_intent -> route -> invoke_brain -> invoke_voice -> finalize)
+      state.py              # SupervisorState (query, intent, extracted_email, extracted_slack_channel, brain_result, voice_result, ...)
+      prompts/              # Prompt templates (classify_intent)
     brain/
       graph.py              # Brain StateGraph (intake -> research -> retrieve -> analyze -> format)
       state.py              # BrainState definition

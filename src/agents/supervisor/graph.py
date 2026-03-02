@@ -1,12 +1,16 @@
 """LangGraph StateGraph definition for the Supervisor Agent.
 
-Deterministic routing (no LLM for routing decisions):
-  Entry -> invoke_brain -> route -> invoke_voice -> route -> finalize -> END
-                                    (deliver=false) -> finalize -> END
+LLM-powered intent classification routing:
+  Entry -> classify_intent -> route_after_classify -> {
+    invoke_brain -> route_after_brain -> {invoke_voice | finalize}
+    invoke_voice -> finalize
+    finalize (clarification / error)
+  } -> END
 """
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -14,11 +18,119 @@ import structlog
 from langgraph.graph import END, StateGraph
 
 from src.agents.registry import AgentRegistry
+from src.agents.supervisor.prompts import CLASSIFY_INTENT_PROMPT
 from src.agents.supervisor.state import SupervisorState
+from src.integrations.llm import invoke_llm_with_fallback
 from src.observability.spans import traced_node
 from src.services.agent_logger import log_agent_execution
 
 logger = structlog.get_logger(__name__)
+
+_VALID_INTENTS = frozenset(
+    {"research_only", "delivery_only", "research_and_delivery", "clarification_needed"}
+)
+
+
+@traced_node("classify_intent")
+async def classify_intent(state: SupervisorState) -> dict[str, Any]:
+    """Classify user intent via LLM and extract delivery details.
+
+    Uses invoke_llm_with_fallback with the CLASSIFY_INTENT_PROMPT to
+    determine routing and extract email/channel from the query.
+
+    Args:
+        state: Current supervisor state.
+
+    Returns:
+        Updated state with intent, extracted_email, extracted_slack_channel,
+        clarification_needed, and routing_decision.
+    """
+    log = logger.bind(node="classify_intent", session_id=state.get("session_id", ""))
+    log.info("classify_intent_started")
+
+    try:
+        response = await invoke_llm_with_fallback(
+            prompt=CLASSIFY_INTENT_PROMPT,
+            invoke_kwargs={"query": state["query"]},
+            client_type=state["llm_client_type"],
+            model_id=state["llm_client_model_id"],
+            fallback_model_id=state.get("llm_client_model_fallback_id"),
+            session_id=state.get("session_id", ""),
+            user_id=state.get("user_id", ""),
+        )
+
+        raw = response.content if hasattr(response, "content") else str(response)
+        parsed = json.loads(raw)
+
+        intent = parsed.get("intent", "research_only")
+        if intent not in _VALID_INTENTS:
+            intent = "research_only"
+
+        extracted_email = parsed.get("email", "")
+        extracted_slack_channel = parsed.get("slack_channel", "")
+        clarification = parsed.get("clarification", "")
+
+        # If intent requires delivery but no destination is available, request clarification
+        if intent == "delivery_only" and not extracted_email and not extracted_slack_channel:
+            intent = "clarification_needed"
+            clarification = (
+                "You asked to send/deliver results, but no email address or "
+                "Slack channel was specified. Please include a recipient "
+                "(e.g., user@example.com or #channel-name)."
+            )
+
+        routing_reason = (
+            f"Intent classified as '{intent}'. "
+            f"Extracted email: '{extracted_email}', "
+            f"Slack channel: '{extracted_slack_channel}'."
+        )
+
+        log.info(
+            "classify_intent_complete",
+            intent=intent,
+            extracted_email=extracted_email,
+            extracted_slack_channel=extracted_slack_channel,
+        )
+
+        return {
+            "intent": intent,
+            "extracted_email": extracted_email,
+            "extracted_slack_channel": extracted_slack_channel,
+            "clarification_needed": clarification,
+            "routing_decision": routing_reason,
+        }
+    except Exception as exc:
+        log.error("classify_intent_failed", error=str(exc))
+        return {
+            "intent": "research_only",
+            "extracted_email": "",
+            "extracted_slack_channel": "",
+            "clarification_needed": "",
+            "routing_decision": f"Intent classification failed ({exc}); defaulting to research_only.",
+            "error": str(exc),
+        }
+
+
+def _route_after_classify(state: SupervisorState) -> str:
+    """Route based on classified intent.
+
+    Args:
+        state: Current supervisor state with intent field.
+
+    Returns:
+        Next node name.
+    """
+    intent = state.get("intent", "research_only")
+
+    if intent == "clarification_needed":
+        return "finalize"
+    if intent == "delivery_only":
+        # Delivery-only: skip brain, go straight to voice
+        if state.get("extracted_email") or state.get("extracted_slack_channel"):
+            return "invoke_voice"
+        return "finalize"
+    # research_only and research_and_delivery both start with brain
+    return "invoke_brain"
 
 
 @traced_node("invoke_brain")
@@ -98,25 +210,24 @@ async def invoke_brain(state: SupervisorState) -> dict[str, Any]:
         error_detail=error_detail,
     )
 
-    deliver = state.get("deliver", True)
-    next_agent = "voice" if deliver and status == "success" else "done"
-
-    # Build routing decision explaining *why* the supervisor routed this way
+    intent = state.get("intent", "research_only")
     if status != "success":
+        next_agent = "done"
         routing_reason = (
             f"Brain agent failed (status={status}). "
             f"Skipping Voice delivery. Error: {error_detail}"
         )
-    elif deliver:
+    elif intent == "research_and_delivery":
+        next_agent = "voice"
         routing_reason = (
             "Brain agent completed research successfully. "
-            "Routing to Voice agent for delivery via Slack and Email "
-            "because deliver=True was requested."
+            "Routing to Voice agent for delivery (intent=research_and_delivery)."
         )
     else:
+        next_agent = "done"
         routing_reason = (
             "Brain agent completed research successfully. "
-            "Skipping Voice agent because deliver=False was requested."
+            "No delivery requested (intent=research_only)."
         )
 
     log.info("brain_complete", duration_ms=duration_ms, status=status, next_agent=next_agent)
@@ -131,12 +242,29 @@ async def invoke_brain(state: SupervisorState) -> dict[str, Any]:
     }
 
 
+def _route_after_brain(state: SupervisorState) -> str:
+    """Route after brain execution based on intent.
+
+    Args:
+        state: Current supervisor state.
+
+    Returns:
+        Next node name.
+    """
+    current = state.get("current_agent", "done")
+    if state.get("error") and current != "done":
+        return "finalize"
+    if current == "voice":
+        return "invoke_voice"
+    return "finalize"
+
+
 @traced_node("invoke_voice")
 async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
     """Invoke the Voice agent for delivery.
 
-    Builds voice initial state with brain_result, invokes the voice
-    graph, measures duration, and logs execution.
+    Builds voice initial state with brain_result and extracted delivery
+    details, invokes the voice graph, measures duration, and logs execution.
 
     Args:
         state: Current supervisor state with brain_result.
@@ -164,10 +292,11 @@ async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
         "llm_client_type": state["llm_client_type"],
         "llm_client_model_id": state["llm_client_model_id"],
         "llm_client_model_fallback_id": state.get("llm_client_model_fallback_id"),
-        "user_email": "",
-        "slack_channel": "",
+        "user_email": state.get("extracted_email", ""),
+        "slack_channel": state.get("extracted_slack_channel", ""),
         "analysis_result": state.get("brain_result", {}),
         "slack_message": "",
+        "slack_blocks": [],
         "email_body": "",
         "email_subject": "",
         "slack_delivered": False,
@@ -236,7 +365,7 @@ async def finalize(state: SupervisorState) -> dict[str, Any]:
         state: Current supervisor state with brain_result and voice_result.
 
     Returns:
-        Final state (no changes needed — results are already in state).
+        Final state (no changes needed -- results are already in state).
     """
     log = logger.bind(node="finalize", session_id=state.get("session_id", ""))
     log.info(
@@ -247,23 +376,6 @@ async def finalize(state: SupervisorState) -> dict[str, Any]:
     return {"current_agent": "done"}
 
 
-def _route(state: SupervisorState) -> str:
-    """Deterministic routing based on current_agent field.
-
-    Args:
-        state: Current supervisor state.
-
-    Returns:
-        Next node name.
-    """
-    current = state.get("current_agent", "brain")
-    if state.get("error") and current != "done":
-        return "finalize"
-    if current == "voice":
-        return "invoke_voice"
-    return "finalize"
-
-
 def build_supervisor_graph() -> Any:
     """Build and compile the Supervisor Agent StateGraph.
 
@@ -272,15 +384,25 @@ def build_supervisor_graph() -> Any:
     """
     graph = StateGraph(SupervisorState)
 
+    graph.add_node("classify_intent", classify_intent)
     graph.add_node("invoke_brain", invoke_brain)
     graph.add_node("invoke_voice", invoke_voice)
     graph.add_node("finalize", finalize)
 
-    graph.set_entry_point("invoke_brain")
+    graph.set_entry_point("classify_intent")
 
     graph.add_conditional_edges(
+        "classify_intent",
+        _route_after_classify,
+        {
+            "invoke_brain": "invoke_brain",
+            "invoke_voice": "invoke_voice",
+            "finalize": "finalize",
+        },
+    )
+    graph.add_conditional_edges(
         "invoke_brain",
-        _route,
+        _route_after_brain,
         {
             "invoke_voice": "invoke_voice",
             "finalize": "finalize",
