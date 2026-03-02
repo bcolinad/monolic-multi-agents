@@ -70,12 +70,15 @@ class TestEvaluateRun:
             "hallucination_passed": True,
         }
 
-        with patch(
-            "src.self_improvement.evaluation.evaluator._run_metrics_sync",
-            return_value=mock_scores,
-        ), patch(
-            "src.self_improvement.evaluation.evaluator._build_judge_model",
-            return_value=MagicMock(),
+        with (
+            patch(
+                "src.self_improvement.evaluation.evaluator._run_metrics_sync",
+                return_value=mock_scores,
+            ),
+            patch(
+                "src.self_improvement.evaluation.evaluator._build_judge_model",
+                return_value=MagicMock(),
+            ),
         ):
             from src.self_improvement.evaluation.evaluator import evaluate_run
 
@@ -135,19 +138,22 @@ class TestEvaluateRun:
         """Should truncate query to 500 chars."""
         long_query = "x" * 1000
 
-        with patch(
-            "src.self_improvement.evaluation.evaluator._run_metrics_sync",
-            return_value={
-                "relevancy_score": 0.5,
-                "faithfulness_score": 0.5,
-                "hallucination_score": 0.5,
-                "relevancy_passed": False,
-                "faithfulness_passed": False,
-                "hallucination_passed": False,
-            },
-        ), patch(
-            "src.self_improvement.evaluation.evaluator._build_judge_model",
-            return_value=MagicMock(),
+        with (
+            patch(
+                "src.self_improvement.evaluation.evaluator._run_metrics_sync",
+                return_value={
+                    "relevancy_score": 0.5,
+                    "faithfulness_score": 0.5,
+                    "hallucination_score": 0.5,
+                    "relevancy_passed": False,
+                    "faithfulness_passed": False,
+                    "hallucination_passed": False,
+                },
+            ),
+            patch(
+                "src.self_improvement.evaluation.evaluator._build_judge_model",
+                return_value=MagicMock(),
+            ),
         ):
             from src.self_improvement.evaluation.evaluator import evaluate_run
 
@@ -233,13 +239,15 @@ class TestEvaluationRepository:
         )
 
         for i in range(3):
-            put_evaluation_record({
-                "evaluation_id": f"eval-{i}",
-                "session_id": f"sess-{i}",
-                "user_id": "user-A" if i < 2 else "user-B",
-                "query": "test",
-                "created_at": f"2026-01-0{i + 1}T00:00:00Z",
-            })
+            put_evaluation_record(
+                {
+                    "evaluation_id": f"eval-{i}",
+                    "session_id": f"sess-{i}",
+                    "user_id": "user-A" if i < 2 else "user-B",
+                    "query": "test",
+                    "created_at": f"2026-01-0{i + 1}T00:00:00Z",
+                }
+            )
 
         result = list_evaluations(user_id="user-A")
         assert len(result) == 2
@@ -262,7 +270,8 @@ class TestSamplingLogic:
         )
         # With rate 0.0, random.random() < 0.0 is always False
         count = sum(
-            1 for _ in range(100)
+            1
+            for _ in range(100)
             if random.random() < settings.self_improvement_eval_sample_rate  # noqa: S311
         )
         assert count == 0
@@ -280,7 +289,8 @@ class TestSamplingLogic:
             otel_enabled=False,
         )
         count = sum(
-            1 for _ in range(100)
+            1
+            for _ in range(100)
             if random.random() < settings.self_improvement_eval_sample_rate  # noqa: S311
         )
         assert count == 100

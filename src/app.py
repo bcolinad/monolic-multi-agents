@@ -13,11 +13,17 @@ from fastapi import Depends, FastAPI
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from src.agents.base import AgentMetadata
+from src.agents.brain.graph import build_brain_graph
+from src.agents.registry import AgentRegistry
+from src.agents.supervisor.graph import build_supervisor_graph
+from src.agents.voice.graph import build_voice_graph
 from src.api.auth.dependencies import get_current_user
 from src.api.middleware.auth import APIKeyMiddleware
 from src.api.middleware.error_handler import register_error_handlers
 from src.api.middleware.rate_limiter import limiter
 from src.api.middleware.security_headers import SecurityHeadersMiddleware
+from src.api.routes.agents import router as agents_router
 from src.api.routes.auth import router as auth_router
 from src.api.routes.conversations import router as conversations_router
 from src.api.routes.costs import router as costs_router
@@ -52,6 +58,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("redis_connected")
     except Exception as exc:
         logger.warning("redis_connection_failed_on_startup", error=str(exc))
+
+    # Register agents
+    try:
+
+        registry = AgentRegistry()
+        registry.register(
+            AgentMetadata(name="brain", description="Research & analysis agent", model_id="configurable"),
+            build_brain_graph(),
+        )
+        registry.register(
+            AgentMetadata(name="voice", description="Delivery & formatting agent", model_id=settings.voice_model_id),
+            build_voice_graph(),
+        )
+        registry.register(
+            AgentMetadata(name="supervisor", description="Orchestrator agent", model_id="configurable"),
+            build_supervisor_graph(),
+        )
+        logger.info("agents_registered", count=len(registry.list_active()))
+    except Exception as exc:
+        logger.warning("agent_registration_failed", error=str(exc))
 
     # Seed admin user from env vars if configured
     if settings.admin_email and settings.admin_password:
@@ -114,6 +140,7 @@ _auth_deps = [Depends(get_current_user)]
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(research_router, dependencies=_auth_deps)
+app.include_router(agents_router, dependencies=_auth_deps)
 app.include_router(models_router, dependencies=_auth_deps)
 app.include_router(self_improvement_router, dependencies=_auth_deps)
 app.include_router(conversations_router, dependencies=_auth_deps)

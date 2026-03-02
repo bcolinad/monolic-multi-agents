@@ -31,7 +31,7 @@ os.environ.setdefault("DEEPEVAL_RETRY_EXP_BASE", "2")
 os.environ.setdefault("DEEPEVAL_RETRY_JITTER", "5")
 os.environ.setdefault("DEEPEVAL_RETRY_CAP_SECONDS", "60")
 
-from src.agent.utils import strip_markdown_fences
+from src.agents.brain.utils import strip_markdown_fences
 from src.config import get_settings
 
 _eval_logger = structlog.get_logger("evals")
@@ -120,7 +120,7 @@ async def _invoke_analysis(
     """
     import asyncio
 
-    from src.agent.prompts import ANALYSIS_PROMPT
+    from src.agents.brain.prompts import ANALYSIS_PROMPT
     from src.integrations.llm import get_llm_for_provider
 
     llm = get_llm_for_provider(provider, model_id)

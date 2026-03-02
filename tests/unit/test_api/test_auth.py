@@ -25,6 +25,7 @@ def _settings_no_key() -> Settings:
     return Settings(
         app_env="local",
         api_key="",
+        jwt_secret_key="",
         _env_file=None,  # type: ignore[call-arg]
     )
 
@@ -76,8 +77,10 @@ class TestAPIKeyMiddleware:
     async def test_auth_disabled_when_no_key_configured(self) -> None:
         """When api_key is empty, requests should pass without auth."""
         mock_result = {"bedrock": ["model-1"]}
+        no_key = _settings_no_key()
         with (
-            patch("src.api.middleware.auth.get_settings", return_value=_settings_no_key()),
+            patch("src.api.middleware.auth.get_settings", return_value=no_key),
+            patch("src.api.auth.dependencies.get_settings", return_value=no_key),
             patch("src.api.routes.models.list_available_models", return_value=mock_result),
         ):
             transport = ASGITransport(app=app)

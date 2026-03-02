@@ -66,12 +66,12 @@ _PROMPT_IMPROVEMENT_TEMPLATE = ChatPromptTemplate.from_messages(
 
 # Registry mapping prompt names to their source locations
 _PROMPT_REGISTRY: dict[str, tuple[str, str]] = {
-    "research_system": ("src.agent.prompts.research", "RESEARCH_SYSTEM_PROMPT"),
-    "research_user": ("src.agent.prompts.research", "RESEARCH_USER_TEMPLATE"),
-    "analysis_system": ("src.agent.prompts.analyze", "ANALYSIS_SYSTEM_PROMPT"),
-    "analysis_user": ("src.agent.prompts.analyze", "ANALYSIS_USER_TEMPLATE"),
-    "map_system": ("src.agent.prompts.map_reduce", "MAP_SYSTEM_PROMPT"),
-    "map_user": ("src.agent.prompts.map_reduce", "MAP_USER_TEMPLATE"),
+    "research_system": ("src.agents.brain.prompts.research", "RESEARCH_SYSTEM_PROMPT"),
+    "research_user": ("src.agents.brain.prompts.research", "RESEARCH_USER_TEMPLATE"),
+    "analysis_system": ("src.agents.brain.prompts.analyze", "ANALYSIS_SYSTEM_PROMPT"),
+    "analysis_user": ("src.agents.brain.prompts.analyze", "ANALYSIS_USER_TEMPLATE"),
+    "map_system": ("src.agents.brain.prompts.map_reduce", "MAP_SYSTEM_PROMPT"),
+    "map_user": ("src.agents.brain.prompts.map_reduce", "MAP_USER_TEMPLATE"),
 }
 
 
@@ -152,9 +152,7 @@ async def generate_proposal(
     parsed = _parse_llm_response(content)
 
     usage = getattr(response, "usage_metadata", None) or {}
-    generation_tokens = (
-        usage.get("output_tokens", 0) if isinstance(usage, dict) else getattr(usage, "output_tokens", 0)
-    )
+    generation_tokens = usage.get("output_tokens", 0) if isinstance(usage, dict) else getattr(usage, "output_tokens", 0)
 
     proposal_id = str(ULID())
     created_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

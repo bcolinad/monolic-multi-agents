@@ -195,13 +195,16 @@ class TestGenerateAnalysisReport:
         """Should generate and persist an analysis report."""
         evals = [_make_eval(f"e{i}") for i in range(5)]
 
-        with patch(
-            "src.self_improvement.analysis.pattern_detector.list_evaluations_in_time_range",
-            return_value=evals,
-        ), patch(
-            "src.self_improvement.analysis.pattern_detector.record_quality_snapshot",
-            new_callable=AsyncMock,
-        ) as mock_redis:
+        with (
+            patch(
+                "src.self_improvement.analysis.pattern_detector.list_evaluations_in_time_range",
+                return_value=evals,
+            ),
+            patch(
+                "src.self_improvement.analysis.pattern_detector.record_quality_snapshot",
+                new_callable=AsyncMock,
+            ) as mock_redis,
+        ):
             from src.self_improvement.analysis.pattern_detector import generate_analysis_report
 
             report = await generate_analysis_report(
@@ -219,12 +222,15 @@ class TestGenerateAnalysisReport:
     @pytest.mark.asyncio
     async def test_report_with_no_evaluations(self, mock_dynamodb: Any) -> None:
         """Should generate report with zeros when no evaluations exist."""
-        with patch(
-            "src.self_improvement.analysis.pattern_detector.list_evaluations_in_time_range",
-            return_value=[],
-        ), patch(
-            "src.self_improvement.analysis.pattern_detector.record_quality_snapshot",
-            new_callable=AsyncMock,
+        with (
+            patch(
+                "src.self_improvement.analysis.pattern_detector.list_evaluations_in_time_range",
+                return_value=[],
+            ),
+            patch(
+                "src.self_improvement.analysis.pattern_detector.record_quality_snapshot",
+                new_callable=AsyncMock,
+            ),
         ):
             from src.self_improvement.analysis.pattern_detector import generate_analysis_report
 
@@ -265,18 +271,22 @@ class TestAnalysisRepository:
             put_analysis_report,
         )
 
-        put_analysis_report({
-            "report_id": "r1",
-            "report_type": "on_demand",
-            "prompt_name": "research_system",
-            "created_at": "2026-01-15T12:00:00Z",
-        })
-        put_analysis_report({
-            "report_id": "r2",
-            "report_type": "on_demand",
-            "prompt_name": "analysis_system",
-            "created_at": "2026-01-15T13:00:00Z",
-        })
+        put_analysis_report(
+            {
+                "report_id": "r1",
+                "report_type": "on_demand",
+                "prompt_name": "research_system",
+                "created_at": "2026-01-15T12:00:00Z",
+            }
+        )
+        put_analysis_report(
+            {
+                "report_id": "r2",
+                "report_type": "on_demand",
+                "prompt_name": "analysis_system",
+                "created_at": "2026-01-15T13:00:00Z",
+            }
+        )
 
         result = list_analysis_reports(prompt_name="research_system")
         assert len(result) == 1

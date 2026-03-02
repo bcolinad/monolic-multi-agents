@@ -187,6 +187,30 @@ awslocal dynamodb create-table \
     --billing-mode PAY_PER_REQUEST \
     --region "$REGION" 2>/dev/null || echo "Table prompt_proposals already exists"
 
+# ── agent_execution_logs ──────────────────────────────
+awslocal dynamodb create-table \
+    --table-name agent_execution_logs \
+    --key-schema \
+        AttributeName=log_id,KeyType=HASH \
+    --attribute-definitions \
+        AttributeName=log_id,AttributeType=S \
+        AttributeName=session_id,AttributeType=S \
+        AttributeName=agent_name,AttributeType=S \
+        AttributeName=created_at,AttributeType=S \
+    --global-secondary-indexes \
+        '[{
+            "IndexName": "session_id-index",
+            "KeySchema": [{"AttributeName": "session_id", "KeyType": "HASH"}],
+            "Projection": {"ProjectionType": "ALL"}
+        },
+        {
+            "IndexName": "agent_name-created_at-index",
+            "KeySchema": [{"AttributeName": "agent_name", "KeyType": "HASH"}, {"AttributeName": "created_at", "KeyType": "RANGE"}],
+            "Projection": {"ProjectionType": "ALL"}
+        }]' \
+    --billing-mode PAY_PER_REQUEST \
+    --region "$REGION" 2>/dev/null || echo "Table agent_execution_logs already exists"
+
 echo "All DynamoDB tables created successfully."
 
 # ── Create OpenSearch index ───────────────────────────

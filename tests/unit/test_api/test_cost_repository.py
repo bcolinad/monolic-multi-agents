@@ -123,12 +123,18 @@ class TestGetUserCostSummary:
         """Should correctly aggregate totals across sessions."""
         items = [
             _make_cost_record(
-                "sess-1", input_tokens=100, output_tokens=50,
-                total_cost=Decimal("0.001"), invocation_count=2,
+                "sess-1",
+                input_tokens=100,
+                output_tokens=50,
+                total_cost=Decimal("0.001"),
+                invocation_count=2,
             ),
             _make_cost_record(
-                "sess-2", input_tokens=200, output_tokens=100,
-                total_cost=Decimal("0.002"), invocation_count=3,
+                "sess-2",
+                input_tokens=200,
+                output_tokens=100,
+                total_cost=Decimal("0.002"),
+                invocation_count=3,
             ),
         ]
         mock_table = MagicMock()
@@ -148,16 +154,25 @@ class TestGetUserCostSummary:
         """Should group costs by model_id."""
         items = [
             _make_cost_record(
-                "sess-1", model_id="model-a",
-                input_tokens=100, output_tokens=50, total_cost=Decimal("0.001"),
+                "sess-1",
+                model_id="model-a",
+                input_tokens=100,
+                output_tokens=50,
+                total_cost=Decimal("0.001"),
             ),
             _make_cost_record(
-                "sess-2", model_id="model-b",
-                input_tokens=200, output_tokens=100, total_cost=Decimal("0.002"),
+                "sess-2",
+                model_id="model-b",
+                input_tokens=200,
+                output_tokens=100,
+                total_cost=Decimal("0.002"),
             ),
             _make_cost_record(
-                "sess-3", model_id="model-a",
-                input_tokens=150, output_tokens=75, total_cost=Decimal("0.0015"),
+                "sess-3",
+                model_id="model-a",
+                input_tokens=150,
+                output_tokens=75,
+                total_cost=Decimal("0.0015"),
             ),
         ]
         mock_table = MagicMock()

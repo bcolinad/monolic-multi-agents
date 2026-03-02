@@ -120,8 +120,8 @@ async def _invoke_llm(provider: str, model_id: str, max_retries: int = 5) -> str
 
     Retries with exponential backoff on ThrottlingException from Bedrock.
     """
-    from src.agent.prompts import ANALYSIS_PROMPT
-    from src.agent.utils import strip_markdown_fences
+    from src.agents.brain.prompts import ANALYSIS_PROMPT
+    from src.agents.brain.utils import strip_markdown_fences
     from src.integrations.llm import get_llm_for_provider
 
     llm = get_llm_for_provider(provider, model_id)

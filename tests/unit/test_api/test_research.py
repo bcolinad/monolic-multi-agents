@@ -57,7 +57,7 @@ class TestResearchEndpoint:
         mock_graph.ainvoke = AsyncMock(return_value=mock_result)
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -135,7 +135,7 @@ class TestResearchEndpoint:
         mock_graph.ainvoke = AsyncMock(side_effect=BedrockError("LLM failed", code="BEDROCK_TIMEOUT"))
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -170,7 +170,7 @@ class TestResearchEndpoint:
         mock_graph.ainvoke = AsyncMock(return_value=mock_result)
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -205,7 +205,7 @@ class TestResearchEndpoint:
         mock_graph.ainvoke = AsyncMock(return_value=mock_result)
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -243,7 +243,7 @@ class TestResearchEndpoint:
         mock_graph.ainvoke = AsyncMock(return_value=mock_result)
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -281,7 +281,7 @@ class TestResearchEndpoint:
         mock_save = AsyncMock()
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", mock_save),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", new_callable=AsyncMock),
@@ -321,7 +321,7 @@ class TestResearchEndpoint:
         mock_save_result = AsyncMock()
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", mock_save_result),
@@ -351,7 +351,7 @@ class TestResearchEndpoint:
         mock_save_result = AsyncMock()
 
         with (
-            patch("src.api.routes.research.build_graph", return_value=mock_graph),
+            patch("src.api.routes.research.build_brain_graph", return_value=mock_graph),
             patch("src.api.routes.research.save_session_metadata", new_callable=AsyncMock),
             patch("src.api.routes.research.update_session_status", new_callable=AsyncMock),
             patch("src.api.routes.research.save_session_result", mock_save_result),

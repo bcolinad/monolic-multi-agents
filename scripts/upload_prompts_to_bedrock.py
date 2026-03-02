@@ -23,9 +23,9 @@ from botocore.exceptions import ClientError
 # ---------------------------------------------------------------------------
 # Prompt registry — maps Bedrock prompt name → local content + input vars
 # ---------------------------------------------------------------------------
-from src.agent.prompts.analyze import ANALYSIS_SYSTEM_PROMPT, ANALYSIS_USER_TEMPLATE
-from src.agent.prompts.map_reduce import MAP_SYSTEM_PROMPT, MAP_USER_TEMPLATE
-from src.agent.prompts.research import RESEARCH_SYSTEM_PROMPT, RESEARCH_USER_TEMPLATE
+from src.agents.brain.prompts.analyze import ANALYSIS_SYSTEM_PROMPT, ANALYSIS_USER_TEMPLATE
+from src.agents.brain.prompts.map_reduce import MAP_SYSTEM_PROMPT, MAP_USER_TEMPLATE
+from src.agents.brain.prompts.research import RESEARCH_SYSTEM_PROMPT, RESEARCH_USER_TEMPLATE
 
 PROMPTS: dict[str, dict[str, Any]] = {
     "research_system": {

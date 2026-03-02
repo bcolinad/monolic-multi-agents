@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import Request
 from ulid import ULID
 
-from src.agent.graph import build_graph
+from src.agents.brain.graph import build_brain_graph
 from src.api.auth.dependencies import get_current_user
 from src.api.middleware.rate_limiter import limiter
 from src.api.schemas.research import ErrorResponse, ResearchRequest, ResearchResponse
@@ -71,7 +71,7 @@ async def submit_research(
             llm_client_model_id=body.llm_client_model_id,
         )
 
-        graph = build_graph()
+        graph = build_brain_graph()
         initial_state: dict[str, Any] = {
             "query": body.query,
             "user_id": user["user_id"],
@@ -114,8 +114,7 @@ async def submit_research(
         # Fire-and-forget background evaluation
         settings = get_settings()
         if (
-            settings.self_improvement_enabled
-            and random.random() < settings.self_improvement_eval_sample_rate  # noqa: S311
+            settings.self_improvement_enabled and random.random() < settings.self_improvement_eval_sample_rate  # noqa: S311
         ):
             background_tasks: set[asyncio.Task[None]] = set()
             task = asyncio.create_task(

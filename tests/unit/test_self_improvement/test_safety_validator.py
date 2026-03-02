@@ -20,13 +20,16 @@ class TestCheckBedrockGuardrail:
             "assessments": [],
         }
 
-        with patch("boto3.client", return_value=mock_client), patch(
-            "src.self_improvement.prompts.safety_validator.get_settings",
-            return_value=MagicMock(
-                bedrock_guardrail_id="test-guardrail",
-                bedrock_guardrail_version="DRAFT",
-                aws_region="us-east-1",
-                bedrock_endpoint_url=None,
+        with (
+            patch("boto3.client", return_value=mock_client),
+            patch(
+                "src.self_improvement.prompts.safety_validator.get_settings",
+                return_value=MagicMock(
+                    bedrock_guardrail_id="test-guardrail",
+                    bedrock_guardrail_version="DRAFT",
+                    aws_region="us-east-1",
+                    bedrock_endpoint_url=None,
+                ),
             ),
         ):
             from src.self_improvement.prompts.safety_validator import _check_bedrock_guardrail
@@ -44,13 +47,16 @@ class TestCheckBedrockGuardrail:
             "assessments": [{"topicPolicy": {"topics": [{"name": "illegal"}]}}],
         }
 
-        with patch("boto3.client", return_value=mock_client), patch(
-            "src.self_improvement.prompts.safety_validator.get_settings",
-            return_value=MagicMock(
-                bedrock_guardrail_id="test-guardrail",
-                bedrock_guardrail_version="DRAFT",
-                aws_region="us-east-1",
-                bedrock_endpoint_url=None,
+        with (
+            patch("boto3.client", return_value=mock_client),
+            patch(
+                "src.self_improvement.prompts.safety_validator.get_settings",
+                return_value=MagicMock(
+                    bedrock_guardrail_id="test-guardrail",
+                    bedrock_guardrail_version="DRAFT",
+                    aws_region="us-east-1",
+                    bedrock_endpoint_url=None,
+                ),
             ),
         ):
             from src.self_improvement.prompts.safety_validator import _check_bedrock_guardrail
@@ -82,19 +88,22 @@ class TestCheckVertexAISafety:
         mock_llm_instance.invoke.return_value = MagicMock(content="OK")
         mock_llm_class.return_value = mock_llm_instance
 
-        with patch(
-            "src.self_improvement.prompts.safety_validator.get_settings",
-            return_value=MagicMock(
-                vertexai_safety_hate_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_dangerous_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_sexual_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_harassment_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                google_project="test-project",
-                google_location="us-central1",
+        with (
+            patch(
+                "src.self_improvement.prompts.safety_validator.get_settings",
+                return_value=MagicMock(
+                    vertexai_safety_hate_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_dangerous_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_sexual_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_harassment_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    google_project="test-project",
+                    google_location="us-central1",
+                ),
             ),
-        ), patch(
-            "langchain_google_genai.ChatGoogleGenerativeAI",
-            mock_llm_class,
+            patch(
+                "langchain_google_genai.ChatGoogleGenerativeAI",
+                mock_llm_class,
+            ),
         ):
             from src.self_improvement.prompts.safety_validator import _check_vertexai_safety
 
@@ -109,19 +118,22 @@ class TestCheckVertexAISafety:
         mock_llm_instance.invoke.side_effect = Exception("Response blocked by safety filters")
         mock_llm_class.return_value = mock_llm_instance
 
-        with patch(
-            "src.self_improvement.prompts.safety_validator.get_settings",
-            return_value=MagicMock(
-                vertexai_safety_hate_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_dangerous_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_sexual_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                vertexai_safety_harassment_threshold="BLOCK_MEDIUM_AND_ABOVE",
-                google_project="test-project",
-                google_location="us-central1",
+        with (
+            patch(
+                "src.self_improvement.prompts.safety_validator.get_settings",
+                return_value=MagicMock(
+                    vertexai_safety_hate_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_dangerous_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_sexual_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    vertexai_safety_harassment_threshold="BLOCK_MEDIUM_AND_ABOVE",
+                    google_project="test-project",
+                    google_location="us-central1",
+                ),
             ),
-        ), patch(
-            "langchain_google_genai.ChatGoogleGenerativeAI",
-            mock_llm_class,
+            patch(
+                "langchain_google_genai.ChatGoogleGenerativeAI",
+                mock_llm_class,
+            ),
         ):
             from src.self_improvement.prompts.safety_validator import _check_vertexai_safety
 
@@ -138,21 +150,26 @@ class TestValidateProposalSafety:
         """Should set safety_status to passed when both checks pass."""
         from src.self_improvement.prompts.repository import put_proposal
 
-        put_proposal({
-            "proposal_id": "prop-safety-1",
-            "prompt_name": "research_system",
-            "proposed_prompt": "Safe improved prompt",
-            "review_status": "pending",
-            "safety_status": "pending",
-            "created_at": "2026-01-15T12:00:00Z",
-        })
+        put_proposal(
+            {
+                "proposal_id": "prop-safety-1",
+                "prompt_name": "research_system",
+                "proposed_prompt": "Safe improved prompt",
+                "review_status": "pending",
+                "safety_status": "pending",
+                "created_at": "2026-01-15T12:00:00Z",
+            }
+        )
 
-        with patch(
-            "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
-            return_value={"status": "passed"},
-        ), patch(
-            "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
-            return_value={"status": "passed"},
+        with (
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
+                return_value={"status": "passed"},
+            ),
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
+                return_value={"status": "passed"},
+            ),
         ):
             from src.self_improvement.prompts.safety_validator import validate_proposal_safety
 
@@ -165,21 +182,26 @@ class TestValidateProposalSafety:
         """Should set safety_status to failed when Bedrock guardrail fails."""
         from src.self_improvement.prompts.repository import put_proposal
 
-        put_proposal({
-            "proposal_id": "prop-safety-2",
-            "prompt_name": "research_system",
-            "proposed_prompt": "Blocked prompt",
-            "review_status": "pending",
-            "safety_status": "pending",
-            "created_at": "2026-01-15T12:00:00Z",
-        })
+        put_proposal(
+            {
+                "proposal_id": "prop-safety-2",
+                "prompt_name": "research_system",
+                "proposed_prompt": "Blocked prompt",
+                "review_status": "pending",
+                "safety_status": "pending",
+                "created_at": "2026-01-15T12:00:00Z",
+            }
+        )
 
-        with patch(
-            "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
-            return_value={"status": "failed", "reason": "Content policy violation"},
-        ), patch(
-            "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
-            return_value={"status": "passed"},
+        with (
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
+                return_value={"status": "failed", "reason": "Content policy violation"},
+            ),
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
+                return_value={"status": "passed"},
+            ),
         ):
             from src.self_improvement.prompts.safety_validator import validate_proposal_safety
 
@@ -200,21 +222,26 @@ class TestValidateProposalSafety:
         """Should set passed when both checks are skipped."""
         from src.self_improvement.prompts.repository import put_proposal
 
-        put_proposal({
-            "proposal_id": "prop-safety-3",
-            "prompt_name": "research_system",
-            "proposed_prompt": "Prompt text",
-            "review_status": "pending",
-            "safety_status": "pending",
-            "created_at": "2026-01-15T12:00:00Z",
-        })
+        put_proposal(
+            {
+                "proposal_id": "prop-safety-3",
+                "prompt_name": "research_system",
+                "proposed_prompt": "Prompt text",
+                "review_status": "pending",
+                "safety_status": "pending",
+                "created_at": "2026-01-15T12:00:00Z",
+            }
+        )
 
-        with patch(
-            "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
-            return_value={"status": "skipped"},
-        ), patch(
-            "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
-            return_value={"status": "skipped"},
+        with (
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_bedrock_guardrail",
+                return_value={"status": "skipped"},
+            ),
+            patch(
+                "src.self_improvement.prompts.safety_validator._check_vertexai_safety",
+                return_value={"status": "skipped"},
+            ),
         ):
             from src.self_improvement.prompts.safety_validator import validate_proposal_safety
 

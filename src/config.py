@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     dynamodb_checkpoint_writes_table: str = "langgraph_checkpoint_writes"
     dynamodb_memory_store_table: str = "memory_store"
 
+    # ── Agent Execution Logs ──────────────────────────
+    dynamodb_agent_execution_logs_table: str = "agent_execution_logs"
+    voice_model_id: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
     # ── OpenSearch ───────────────────────────────────
     opensearch_endpoint: str = "http://localhost:9200"
     opensearch_index: str = "knowledge_base"

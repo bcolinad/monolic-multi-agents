@@ -430,6 +430,104 @@
       ]
     },
     {
+      "name": "Agents",
+      "description": "Multi-agent endpoints — supervisor, brain, voice, and agent listing.",
+      "item": [
+        {
+          "name": "Run Supervisor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"deliver\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/supervisor",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agents", "supervisor"]
+            }
+          }
+        },
+        {
+          "name": "Run Brain",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/brain",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agents", "brain"]
+            }
+          }
+        },
+        {
+          "name": "Run Voice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"analysis_result\": {\n    \"summary\": \"Test summary\",\n    \"key_findings\": [\"Finding 1\"],\n    \"confidence\": 0.85,\n    \"topic\": \"test\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/voice",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agents", "voice"]
+            }
+          }
+        },
+        {
+          "name": "List Active Agents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/agents/active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "agents", "active"]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Health",
       "description": "Health check endpoints.",
       "item": [

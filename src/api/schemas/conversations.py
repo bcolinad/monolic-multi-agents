@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.api.schemas.agents import AgentLogEntry
+
 
 class ConversationSummary(BaseModel):
     """Summary of a single conversation session."""
@@ -58,6 +60,7 @@ class ConversationDetailResponse(ConversationSummary):
 
     result: ResearchResult | None = Field(default=None, description="Research analysis result")
     cost: ConversationCostSummary | None = Field(default=None, description="Cost data for this session")
+    agent_logs: list[AgentLogEntry] = Field(default_factory=list, description="Agent execution audit trail")
 
 
 class ConversationDeleteResponse(BaseModel):

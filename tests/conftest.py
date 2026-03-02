@@ -268,6 +268,34 @@ def mock_dynamodb() -> Any:
             BillingMode="PAY_PER_REQUEST",
         )
 
+        # agent_execution_logs
+        resource.create_table(
+            TableName="agent_execution_logs",
+            KeySchema=[{"AttributeName": "log_id", "KeyType": "HASH"}],
+            AttributeDefinitions=[
+                {"AttributeName": "log_id", "AttributeType": "S"},
+                {"AttributeName": "session_id", "AttributeType": "S"},
+                {"AttributeName": "agent_name", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": "session_id-index",
+                    "KeySchema": [{"AttributeName": "session_id", "KeyType": "HASH"}],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+                {
+                    "IndexName": "agent_name-created_at-index",
+                    "KeySchema": [
+                        {"AttributeName": "agent_name", "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                },
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+
         yield resource
 
 

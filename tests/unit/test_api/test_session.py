@@ -44,9 +44,7 @@ class TestSessionManager:
         assert ttl > 0
 
     @pytest.mark.asyncio
-    async def test_touch_session_updates_last_active(
-        self, fake_redis_session: fakeredis.aioredis.FakeRedis
-    ) -> None:
+    async def test_touch_session_updates_last_active(self, fake_redis_session: fakeredis.aioredis.FakeRedis) -> None:
         """Should update last_active_at timestamp."""
         with patch("src.api.auth.session.get_redis_client", return_value=fake_redis_session):
             await create_session("user-1", "user@example.com")
@@ -61,9 +59,7 @@ class TestSessionManager:
         assert float(updated["last_active_at"]) >= float(original_ts)
 
     @pytest.mark.asyncio
-    async def test_touch_session_nonexistent_is_noop(
-        self, fake_redis_session: fakeredis.aioredis.FakeRedis
-    ) -> None:
+    async def test_touch_session_nonexistent_is_noop(self, fake_redis_session: fakeredis.aioredis.FakeRedis) -> None:
         """Should not raise when touching a session that doesn't exist."""
         with patch("src.api.auth.session.get_redis_client", return_value=fake_redis_session):
             await touch_session("nonexistent-user")

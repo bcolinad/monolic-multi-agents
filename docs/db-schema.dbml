@@ -98,6 +98,30 @@ Table usage_summary {
   }
 }
 
+// ── Agent Execution Logs ──────────────────────────────
+
+Table agent_execution_logs {
+  log_id varchar [pk, note: "ULID"]
+  session_id varchar [not null]
+  agent_name varchar [not null, note: "brain | voice | supervisor"]
+  user_id varchar [not null]
+  created_at varchar [not null, note: "ISO-8601 timestamp"]
+  input_summary text [note: "Truncated input for audit (max 500 chars)"]
+  output_summary text [note: "Truncated output for audit (max 500 chars)"]
+  duration_ms int [not null]
+  estimated_cost varchar [note: "USD as string"]
+  input_tokens int
+  output_tokens int
+  langsmith_trace_id varchar
+  status varchar [not null, note: "success | failed"]
+  error_detail text
+
+  indexes {
+    session_id [name: "session_id-index", note: "GSI"]
+    (agent_name, created_at) [name: "agent_name-created_at-index", note: "GSI"]
+  }
+}
+
 // ── Self-Improvement Tables ─────────────────────────
 
 Table evaluation_records {
@@ -225,3 +249,5 @@ Ref: agent_sessions.user_id > users.user_id
 Ref: agent_sessions.session_id - evaluation_records.session_id
 Ref: evaluation_records.user_id > users.user_id
 Ref: analysis_reports.report_id < prompt_proposals.report_id
+Ref: agent_sessions.session_id < agent_execution_logs.session_id
+Ref: agent_execution_logs.user_id > users.user_id

@@ -15,6 +15,7 @@ from src.api.conversations.repository import (
     list_user_conversations,
 )
 from src.api.middleware.rate_limiter import limiter
+from src.api.schemas.agents import AgentLogEntry
 from src.api.schemas.conversations import (
     ConversationCostSummary,
     ConversationDeleteResponse,
@@ -25,6 +26,7 @@ from src.api.schemas.conversations import (
 )
 from src.config import get_settings
 from src.integrations.cost_tracker import get_session_cost
+from src.services.agent_logger_repository import list_logs_by_session
 
 logger = structlog.get_logger(__name__)
 
@@ -96,7 +98,25 @@ async def get_conversation_detail(
         else None
     )
 
-    return ConversationDetailResponse(**item, result=research_result, cost=cost_summary)
+    # Fetch agent execution logs for this session
+    agent_log_items = list_logs_by_session(session_id)
+    agent_logs = [
+        AgentLogEntry(
+            log_id=entry.get("log_id", ""),
+            agent_name=entry.get("agent_name", ""),
+            timestamp=entry.get("created_at", ""),
+            duration_ms=int(entry.get("duration_ms", 0)),
+            estimated_cost=float(entry.get("estimated_cost", 0)),
+            input_tokens=int(entry.get("input_tokens", 0)),
+            output_tokens=int(entry.get("output_tokens", 0)),
+            langsmith_trace_id=entry.get("langsmith_trace_id"),
+            status=entry.get("status", "success"),
+            error_detail=entry.get("error_detail"),
+        )
+        for entry in agent_log_items
+    ]
+
+    return ConversationDetailResponse(**item, result=research_result, cost=cost_summary, agent_logs=agent_logs)
 
 
 @router.delete(
