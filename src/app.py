@@ -29,7 +29,6 @@ from src.api.routes.conversations import router as conversations_router
 from src.api.routes.costs import router as costs_router
 from src.api.routes.health import router as health_router
 from src.api.routes.models import router as models_router
-from src.api.routes.research import router as research_router
 from src.api.routes.self_improvement import router as self_improvement_router
 from src.config import get_settings
 from src.integrations.redis import get_redis_client
@@ -61,7 +60,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Register agents
     try:
-
         registry = AgentRegistry()
         registry.register(
             AgentMetadata(name="brain", description="Research & analysis agent", model_id="configurable"),
@@ -139,7 +137,6 @@ register_error_handlers(app)
 _auth_deps = [Depends(get_current_user)]
 app.include_router(health_router)
 app.include_router(auth_router)
-app.include_router(research_router, dependencies=_auth_deps)
 app.include_router(agents_router, dependencies=_auth_deps)
 app.include_router(models_router, dependencies=_auth_deps)
 app.include_router(self_improvement_router, dependencies=_auth_deps)

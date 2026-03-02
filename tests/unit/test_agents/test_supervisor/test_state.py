@@ -23,6 +23,8 @@ class TestSupervisorState:
             "brain_result",
             "voice_result",
             "agent_logs",
+            "routed_agents",
+            "routing_decision",
             "current_agent",
             "error",
         }

@@ -15,6 +15,12 @@ def _voice_state(**overrides: Any) -> dict[str, Any]:
         "messages": [],
         "session_id": "test-session",
         "user_id": "test-user",
+        "query": "test query",
+        "llm_client_type": "bedrock",
+        "llm_client_model_id": "test-model",
+        "llm_client_model_fallback_id": None,
+        "user_email": "test@example.com",
+        "slack_channel": "",
         "analysis_result": {},
         "slack_message": "Test message",
         "email_body": "",
@@ -38,10 +44,10 @@ class TestDeliverSlack:
         assert result["slack_delivered"] is False
 
     @pytest.mark.asyncio
-    async def test_placeholder_mcp_not_configured(self) -> None:
+    async def test_placeholder_mcp_not_enabled(self) -> None:
         result = await deliver_slack(_voice_state())
         assert result["slack_delivered"] is False
-        assert "not configured" in result["slack_delivery_detail"].lower()
+        assert "not enabled" in result["slack_delivery_detail"].lower()
 
     @pytest.mark.asyncio
     async def test_handles_exception(self) -> None:

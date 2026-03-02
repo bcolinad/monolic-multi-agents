@@ -40,8 +40,13 @@ async def deliver_slack(state: VoiceState) -> dict[str, Any]:
         }
 
     try:
-        result = await slack_send_message.ainvoke({"channel": "research-updates", "message": message})
-        delivered = "not configured" not in str(result).lower()
+        from src.config import get_settings
+
+        settings = get_settings()
+        channel = state.get("slack_channel") or settings.slack_default_channel or "research-updates"
+
+        result = await slack_send_message.ainvoke({"channel": channel, "message": message})
+        delivered = all(phrase not in str(result).lower() for phrase in ("not configured", "not enabled", "pending"))
 
         log.info("deliver_slack_complete", delivered=delivered)
         return {

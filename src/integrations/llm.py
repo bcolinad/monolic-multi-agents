@@ -496,9 +496,7 @@ def _record_cost_safe(response: Any, model_id: str, session_id: str, user_id: st
 
         usage = getattr(response, "usage_metadata", None) or {}
         input_tokens = usage.get("input_tokens", 0) if isinstance(usage, dict) else getattr(usage, "input_tokens", 0)
-        output_tokens = (
-            usage.get("output_tokens", 0) if isinstance(usage, dict) else getattr(usage, "output_tokens", 0)
-        )
+        output_tokens = usage.get("output_tokens", 0) if isinstance(usage, dict) else getattr(usage, "output_tokens", 0)
         if input_tokens or output_tokens:
             record_token_usage(session_id, user_id, model_id, input_tokens, output_tokens)
     except Exception as exc:

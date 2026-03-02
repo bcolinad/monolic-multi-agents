@@ -21,6 +21,12 @@ class VoiceState(TypedDict):
         messages: Conversation messages (LangGraph manages append via add_messages).
         session_id: Session identifier.
         user_id: User identifier.
+        query: Original user research query.
+        llm_client_type: LLM provider ("bedrock" or "vertexai").
+        llm_client_model_id: Model ID for the LLM provider.
+        llm_client_model_fallback_id: Optional fallback model ID.
+        user_email: User's email for email delivery.
+        slack_channel: Target Slack channel.
         analysis_result: Input from Brain agent (AnalysisResult dict).
         slack_message: Formatted Slack message.
         email_body: Formatted HTML email body.
@@ -35,6 +41,12 @@ class VoiceState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
     session_id: str
     user_id: str
+    query: str
+    llm_client_type: str
+    llm_client_model_id: str
+    llm_client_model_fallback_id: str | None
+    user_email: str
+    slack_channel: str
     analysis_result: dict[str, Any]
     slack_message: str
     email_body: str

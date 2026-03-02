@@ -28,7 +28,7 @@ class TestMetricInstruments:
 
     def test_counters_add(self) -> None:
         http_request_count.add(1, {"method": "POST", "endpoint": "/test"})
-        agent_run_count.add(1, {"endpoint": "/api/v1/research"})
+        agent_run_count.add(1, {"endpoint": "/api/v1/agents/brain"})
         agent_tool_invocation_count.add(1, {"tool.name": "search"})
         http_error_count.add(1, {"status_code": "500", "endpoint": "/test"})
         agent_error_count.add(1, {"error.code": "TEST_ERROR"})

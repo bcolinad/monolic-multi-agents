@@ -18,8 +18,8 @@ class TestAPIEndToEnd:
     """
 
     @pytest.mark.asyncio
-    async def test_research_endpoint_full_flow(self) -> None:
-        """Full research request should return structured analysis.
+    async def test_supervisor_endpoint_full_flow(self) -> None:
+        """Full supervisor flow should return structured analysis with delivery.
 
         TODO: Implement when full stack is deployed.
         """

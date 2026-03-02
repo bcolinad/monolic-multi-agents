@@ -31,6 +31,8 @@ def _supervisor_state(**overrides: Any) -> dict[str, Any]:
         "brain_result": {},
         "voice_result": {},
         "agent_logs": [],
+        "routed_agents": [],
+        "routing_decision": "",
         "current_agent": "brain",
         "error": None,
     }
@@ -88,6 +90,9 @@ class TestInvokeBrain:
 
         assert result["brain_result"]["summary"] == "Test"
         assert result["current_agent"] == "voice"
+        assert result["routed_agents"] == ["brain"]
+        assert "Voice agent" in result["routing_decision"]
+        assert "deliver=True" in result["routing_decision"]
         assert len(result["agent_logs"]) == 1
 
     @pytest.mark.asyncio
@@ -105,6 +110,8 @@ class TestInvokeBrain:
             result = await invoke_brain(_supervisor_state(deliver=False))
 
         assert result["current_agent"] == "done"
+        assert result["routed_agents"] == ["brain"]
+        assert "deliver=False" in result["routing_decision"]
 
     @pytest.mark.asyncio
     async def test_brain_exception(self) -> None:
@@ -122,6 +129,8 @@ class TestInvokeBrain:
 
         assert result["error"] == "LLM error"
         assert result["current_agent"] == "done"
+        assert result["routed_agents"] == ["brain"]
+        assert "failed" in result["routing_decision"]
 
 
 class TestInvokeVoice:
@@ -152,10 +161,42 @@ class TestInvokeVoice:
 
         with patch("src.agents.supervisor.graph.log_agent_execution", new_callable=AsyncMock) as mock_log:
             mock_log.return_value = {"log_id": "log-2", "agent_name": "voice"}
-            result = await invoke_voice(_supervisor_state(brain_result={"summary": "Test"}))
+            result = await invoke_voice(
+                _supervisor_state(brain_result={"summary": "Test"}, routed_agents=["brain"])
+            )
 
         assert result["current_agent"] == "done"
+        assert result["routed_agents"] == ["brain", "voice"]
         assert len(result["agent_logs"]) == 1
+
+    @pytest.mark.asyncio
+    async def test_voice_receives_query(self) -> None:
+        registry = AgentRegistry()
+        mock_graph = MagicMock()
+        mock_graph.ainvoke = AsyncMock(
+            return_value={
+                "slack_delivered": False,
+                "email_delivered": False,
+                "slack_delivery_detail": "",
+                "email_delivery_detail": "",
+            }
+        )
+        registry.register(
+            AgentMetadata(name="voice", description="test"),
+            mock_graph,
+        )
+
+        with patch("src.agents.supervisor.graph.log_agent_execution", new_callable=AsyncMock) as mock_log:
+            mock_log.return_value = {"log_id": "log-2", "agent_name": "voice"}
+            await invoke_voice(_supervisor_state(query="quantum computing"))
+
+        call_args = mock_graph.ainvoke.call_args[0][0]
+        assert call_args["query"] == "quantum computing"
+        assert call_args["llm_client_type"] == "bedrock"
+        assert call_args["llm_client_model_id"] == "test-model"
+        assert call_args["llm_client_model_fallback_id"] is None
+        assert call_args["user_email"] == ""
+        assert call_args["slack_channel"] == ""
 
 
 class TestBuildSupervisorGraph:

@@ -1,6 +1,6 @@
 # Research Analyst Agent
 
-An autonomous AI research agent that investigates topics, retrieves knowledge from multiple data stores, tracks how facts evolve over time, and delivers structured analysis — all orchestrated by a single LangGraph state machine running on AWS Bedrock.
+An autonomous AI research agent that investigates topics, retrieves knowledge from multiple data stores, tracks how facts evolve over time, and delivers structured analysis — orchestrated by a multi-agent system built with LangChain + LangGraph on AWS Bedrock.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/downloads/)
@@ -9,13 +9,18 @@ An autonomous AI research agent that investigates topics, retrieves knowledge fr
 
 ## About
 
-Most research tasks require pulling information from scattered sources, comparing what changed over time, and synthesizing it into something actionable. This agent — internally called **"The Brain"** — does that end-to-end: you submit a query, it plans a research strategy, retrieves documents and temporal facts, synthesizes an analysis with confidence scoring, and delivers results via Email or Slack.
+Most research tasks require pulling information from scattered sources, comparing what changed over time, and synthesizing it into something actionable. This system uses a **multi-agent architecture** with three specialized LangGraph agents:
 
-Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) on top of **AWS Bedrock** (Claude Sonnet 4), it uses a multi-store memory architecture — DynamoDB for session state, OpenSearch for semantic search, and Redis for temporal fact tracking.
+- **Supervisor** — deterministic orchestrator that routes between agents, tracks which agents were invoked (`routed_agents`) and explains why (`routing_decision`), and aggregates results with full audit trail
+- **Brain** ("The Brain") — autonomous research agent that plans strategies, retrieves documents and temporal facts, synthesizes analysis with confidence scoring; receives full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`)
+- **Voice** — delivery agent that formats analysis into Slack and Email messages using the same configurable LLM (with automatic fallback) and delivers via MCP integrations
+
+Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) on top of **AWS Bedrock** (Claude Sonnet 4), the system uses a multi-store memory architecture — DynamoDB for session state, OpenSearch for semantic search, and Redis for temporal fact tracking.
 
 ## Features
 
-- **Autonomous research loop** — plans search queries, retrieves context, and iterates up to 3 times until confident
+- **Multi-agent orchestration** — Supervisor routes between Brain (research) and Voice (delivery) agents with per-agent execution logging and audit trail
+- **Autonomous research loop** — Brain agent plans search queries, retrieves context, and iterates up to 3 times until confident
 - **Temporal fact tracking** — stores facts with bi-temporal metadata (valid_from/to, recorded_at) and tracks how entities change over time
 - **Multi-store retrieval** — semantic search (OpenSearch k-NN), time-range queries (Redis sorted sets), and user context in a single step
 - **RAG source attribution** — every retrieved document carries metadata (title, source, relevance score) through the entire pipeline; the LLM is instructed to cite sources, and a fallback mechanism guarantees sources are always present in the response
@@ -23,7 +28,8 @@ Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) o
 - **Structured output** — every run produces a typed `AnalysisResult` with summary, key findings, temporal changes, confidence score, and sources
 - **Confidence-aware** — the agent assesses its own confidence and can loop back for more research when information is insufficient
 - **Multi-provider LLM support** — supports AWS Bedrock (Claude Sonnet 4) and Google Vertex AI (Gemini 2.0 Flash) with automatic fallback to a secondary model
-- **Delivery via MCP** — results are sent through Email MCP and Slack MCP (fail-open, errors logged but never block the response)
+- **Configurable MCP delivery** — Voice agent checks `SLACK_MCP_ENABLED` / `EMAIL_MCP_ENABLED` and required credentials before attempting delivery; fail-open design ensures errors never block the response
+- **Conversation-aware delivery** — Voice agent receives the original user query, email, and target Slack channel for personalized message formatting
 - **JWT + API key dual authentication** — JWT Bearer token auth with refresh tokens, plus legacy API key fallback; admin user seeded on startup
 - **Cost monitoring** — per-conversation token usage tracking in DynamoDB with atomic counters, configurable pricing per model
 - **Prompt caching** — Anthropic prompt caching on Bedrock for repeated system prompts, reducing input token costs
@@ -37,25 +43,59 @@ Built with **LangChain** (abstraction layer) and **LangGraph** (orchestration) o
 ## Architecture
 
 ```
-Client → [JWT/API Key Auth + Rate Limit + Security Headers] → FastAPI → LangGraph StateGraph ("The Brain")
-                                                                          │
-                        intake → research → retrieve_context → analyze → format_output → deliver
-                                    │                              │
-                           [Prompt Manager]              [Bedrock Guardrails]
-                           [search_knowledge_base]       [Vertex AI Safety]
-                           [query_temporal_facts]        [Cost Tracker → DynamoDB]
-                           [get_user_context]            [store_fact]
+Client -> [JWT/API Key Auth + Rate Limit + Security Headers] -> FastAPI
+                                                                  |
+                                                          Supervisor Agent
+                                                         /               \
+                                                   Brain Agent        Voice Agent
+                                                   (research)        (delivery)
+                                                        |                 |
+                                    intake -> research -> retrieve -> analyze -> format_output
+                                                  |              |
+                                         [Prompt Manager]  [Bedrock Guardrails]
+                                         [search_knowledge_base]  [Vertex AI Safety]
+                                         [query_temporal_facts]   [Cost Tracker -> DynamoDB]
+                                         [get_user_context]       [store_fact]
+                                                                      |
+                                    prepare_delivery -> deliver_slack -> deliver_email -> confirm_delivery
+                                         |                   |                 |
+                                    [LLM Haiku]       [MCP Config]      [MCP Config]
+                                                      [Slack MCP]       [Email MCP]
 ```
 
-1. **Middleware** — JWT Bearer + API key dual auth, per-endpoint rate limiting, security response headers
-2. **intake** — validates and extracts the research topic
-3. **research** — the configured LLM plans search queries, entities, and time ranges (supports Bedrock and Vertex AI with automatic fallback)
-4. **retrieve_context** — calls 3 tools in parallel: OpenSearch k-NN, Redis sorted sets, user context cache
-5. **analyze** — synthesizes all context into a structured JSON analysis with source attribution; uses map-reduce when documents exceed threshold
-6. **format_output** — validates into a typed Pydantic `AnalysisResult`
-7. **deliver** — sends via Email MCP + Slack MCP
+### Supervisor Agent
+
+**Responsibility:** Orchestrate the flow between Brain (research) and Voice (delivery) agents. Track which agents were invoked and why. Aggregate results and audit logs.
+
+Deterministic routing (no LLM for routing decisions):
+
+1. **invoke_brain** — delegates to the Brain agent, collects `brain_result` and `agent_logs`; records routing decision
+2. **route** — if `deliver=true` and Brain succeeded, routes to Voice; otherwise skips to finalize
+3. **invoke_voice** — delegates to the Voice agent, passes full LLM config (`llm_client_type`, `llm_client_model_id`, `llm_client_model_fallback_id`) plus `query`
+4. **finalize** — combines results into `SupervisorResponse` with `routed_agents` and `routing_decision`
+
+The response includes `routed_agents` (e.g. `["brain", "voice"]`) showing which agents ran, and `routing_decision` explaining why.
+
+### Brain Agent ("The Brain")
+
+**Responsibility:** Research and analysis engine. Takes a user query and LLM config, plans research strategies, retrieves documents and temporal facts, and produces a structured `AnalysisResult` with confidence scoring.
+
+1. **intake** — validates and extracts the research topic
+2. **research** — the configured LLM plans search queries, entities, and time ranges (supports Bedrock and Vertex AI with automatic fallback)
+3. **retrieve_context** — calls 3 tools in parallel: OpenSearch k-NN, Redis sorted sets, user context cache
+4. **analyze** — synthesizes all context into a structured JSON analysis with source attribution; uses map-reduce when documents exceed threshold
+5. **format_output** — validates into a typed Pydantic `AnalysisResult`
 
 The analyze node can loop back to research (max iterations configurable per request, capped at 5) if it determines more information is needed.
+
+### Voice Agent
+
+**Responsibility:** Delivery agent. Takes an analysis result and LLM config, formats it for Slack/Email, and delivers via MCP. Fail-open design ensures delivery errors never block the response.
+
+1. **prepare_delivery** — uses the configured LLM (`llm_client_type` / `llm_client_model_id` from the request, with automatic fallback via `llm_client_model_fallback_id`) to format analysis into Slack markdown and HTML email; receives the original `query` for personalization
+2. **deliver_slack** — sends via Slack MCP tool (checks `SLACK_MCP_ENABLED` + `SLACK_BOT_TOKEN` first); reads channel from state, config, or fallback
+3. **deliver_email** — sends via Email MCP tool (checks `EMAIL_MCP_ENABLED` + `EMAIL_SMTP_HOST` first); reads recipient from state, config, or fallback
+4. **confirm_delivery** — logs final delivery status; fail-open design
 
 ### Source Attribution Pipeline
 
@@ -74,6 +114,7 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 | Cross-session memory | DynamoDB (LangMem) | Namespace + key |
 | User accounts | DynamoDB (users) | PK: user_id, GSI: email |
 | Conversation costs | DynamoDB (conversation_costs) | PK: session_id, atomic counters |
+| Agent execution logs | DynamoDB (agent_execution_logs) | PK: log_id, GSIs: session_id, agent_name |
 | Document embeddings | OpenSearch (k-NN) | Similarity search |
 | Temporal facts | Redis sorted sets | ZRANGEBYSCORE |
 | Fact audit trail | Redis Streams | Append-only |
@@ -93,12 +134,13 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 |-------|-----------|
 | LLM | AWS Bedrock — Claude Sonnet 4, Google Vertex AI — Gemini 2.0 Flash |
 | Embeddings | Amazon Titan Embed v2 |
-| Orchestration | LangGraph (StateGraph) |
+| Orchestration | LangGraph (StateGraph) — Supervisor, Brain, Voice agents |
 | Abstraction | LangChain (`langchain_core`, `langchain_aws`, `langchain_google_genai`) |
 | API | FastAPI + Pydantic v2 |
 | Authentication | JWT (PyJWT + bcrypt) + API key dual auth |
 | Content Safety | Bedrock Guardrails + Vertex AI Safety Filters |
 | API Security | Dual auth + slowapi rate limiting + security headers |
+| MCP Integrations | Slack MCP (send/search) + Email MCP (send/search) — config-gated |
 | Database | DynamoDB, OpenSearch Serverless, Redis |
 | Observability | LangSmith + DeepEval + Confident AI + CloudWatch + OpenTelemetry + Jaeger + structlog |
 | Package Manager | uv |
@@ -166,6 +208,15 @@ cp .env.example .env
 | `SELF_IMPROVEMENT_ENABLED` | Enable background evaluation pipeline (default: `false`) | No |
 | `SELF_IMPROVEMENT_EVAL_SAMPLE_RATE` | Fraction of runs to evaluate (default: `0.1`) | No |
 | `API_RATE_LIMIT_SELF_IMPROVEMENT` | Max self-improvement requests/min (default: `20`) | No |
+| `SLACK_MCP_ENABLED` | Enable Slack MCP integration (default: `false`) | No |
+| `SLACK_BOT_TOKEN` | Slack bot token for sending messages | If Slack enabled |
+| `SLACK_DEFAULT_CHANNEL` | Default Slack channel for delivery (default: `research-updates`) | No |
+| `EMAIL_MCP_ENABLED` | Enable Email MCP integration (default: `false`) | No |
+| `EMAIL_SMTP_HOST` | SMTP server hostname | If Email enabled |
+| `EMAIL_SMTP_PORT` | SMTP server port (default: `587`) | No |
+| `EMAIL_SMTP_USER` | SMTP authentication username | If Email enabled |
+| `EMAIL_SMTP_PASSWORD` | SMTP authentication password | If Email enabled |
+| `EMAIL_FROM_ADDRESS` | Sender email address | If Email enabled |
 
 > **Note:** The LLM model ID is passed in the API request body (`llm_client_model_id` field), not via environment variables. Use `GET /api/v1/models` to list available models. An optional `llm_client_model_fallback_id` enables automatic fallback when the primary model is unavailable.
 
@@ -180,7 +231,7 @@ See [`.env.example`](.env.example) for all available variables.
 curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email": "admin@example.com", "password": "changeme"}'
-# → {"access_token": "...", "refresh_token": "...", "token_type": "bearer"}
+# -> {"access_token": "...", "refresh_token": "...", "token_type": "bearer"}
 
 # Refresh tokens
 curl -X POST http://localhost:8000/api/v1/auth/refresh \
@@ -191,16 +242,26 @@ curl -X POST http://localhost:8000/api/v1/auth/refresh \
 ### Submit a Research Query
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/research \
+# Full flow (research + delivery via Supervisor)
+curl -X POST http://localhost:8000/api/v1/agents/supervisor \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{
     "query": "What are the latest developments in quantum computing?",
-    "user_id": "user-123",
     "max_iterations": 3,
     "llm_client_type": "bedrock",
     "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0",
-    "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    "llm_client_model_fallback_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "deliver": true
+  }'
+
+# Research only (no delivery)
+curl -X POST http://localhost:8000/api/v1/agents/brain \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{
+    "query": "What are the latest developments in quantum computing?",
+    "llm_client_model_id": "us.anthropic.claude-sonnet-4-20250514-v1:0"
   }'
 ```
 
@@ -212,7 +273,7 @@ Import the collection and environment from the `postman/` directory for a pre-co
 
 ### Response
 
-The agent returns a structured `AnalysisResult`:
+The agent returns a structured `SupervisorResponse`:
 
 ```json
 {
@@ -241,7 +302,24 @@ The agent returns a structured `AnalysisResult`:
     }
   ],
   "topic": "quantum computing",
-  "generated_at": "2026-02-28T12:00:00"
+  "generated_at": "2026-02-28T12:00:00",
+  "routed_agents": ["brain", "voice"],
+  "routing_decision": "Brain agent completed research successfully. Routing to Voice agent for delivery via Slack and Email because deliver=True was requested.",
+  "delivery": {
+    "slack_delivered": false,
+    "email_delivered": false,
+    "slack_detail": "Slack MCP not enabled — message not sent",
+    "email_detail": "Email MCP not enabled — email not sent"
+  },
+  "agent_logs": [
+    {
+      "log_id": "01JLOGENTRY",
+      "agent_name": "brain",
+      "timestamp": "2026-02-28T12:00:00Z",
+      "duration_ms": 1500,
+      "status": "success"
+    }
+  ]
 }
 ```
 
@@ -251,8 +329,18 @@ The agent returns a structured `AnalysisResult`:
 |--------|------|------|-------------|
 | `POST` | `/api/v1/auth/login` | Public | Authenticate and receive JWT tokens |
 | `POST` | `/api/v1/auth/refresh` | Public | Refresh JWT tokens |
-| `POST` | `/api/v1/research` | Required | Submit a research query |
+| `POST` | `/api/v1/auth/logout` | Required | Logout and blacklist token |
+| `POST` | `/api/v1/agents/supervisor` | Required | Full research + delivery flow (Brain -> Voice) |
+| `POST` | `/api/v1/agents/brain` | Required | Research only (no delivery) |
+| `POST` | `/api/v1/agents/voice` | Required | Direct Voice delivery with provided analysis |
+| `GET` | `/api/v1/agents/active` | Required | List registered agents with stats |
 | `GET` | `/api/v1/models` | Required | List available LLM models |
+| `GET` | `/api/v1/conversations` | Required | List past conversations |
+| `GET` | `/api/v1/conversations/{id}` | Required | Get conversation details |
+| `DELETE` | `/api/v1/conversations/{id}` | Required | Delete a conversation |
+| `GET` | `/api/v1/costs` | Required | List cost history |
+| `GET` | `/api/v1/costs/summary` | Required | Get usage summary |
+| `GET` | `/api/v1/costs/{session_id}` | Required | Get session cost |
 | `GET` | `/health` | Public | Health check |
 | `GET` | `/api/v1/self-improvement/evaluations` | Required | List evaluation records |
 | `GET` | `/api/v1/self-improvement/evaluations/{id}` | Required | Get evaluation by ID |
@@ -310,32 +398,46 @@ Coverage gate: **85% minimum**, enforced in CI.
 ```
 src/
   app.py                    # FastAPI application + middleware wiring
-  config.py                 # Pydantic Settings (incl. security config)
+  config.py                 # Pydantic Settings (incl. security + MCP config)
   core/
     exceptions.py           # Exception hierarchy
     types.py                # AnalysisResult, domain types
-  agent/
-    graph.py                # LangGraph StateGraph
-    state.py                # Agent state definition
-    prompts/                # Prompt templates (system + user + shared constraints)
-    nodes/                  # Graph nodes (intake, research, analyze, ...)
-    tools/                  # Agent tools (search, query, store, context)
+  agents/
+    base.py                 # AgentMetadata, AgentWrapper
+    registry.py             # Singleton agent registry
+    supervisor/
+      graph.py              # Supervisor StateGraph (invoke_brain -> route -> invoke_voice -> finalize)
+      state.py              # SupervisorState (query, deliver, brain_result, voice_result, routed_agents, routing_decision, agent_logs)
+    brain/
+      graph.py              # Brain StateGraph (intake -> research -> retrieve -> analyze -> format)
+      state.py              # BrainState definition
+      prompts/              # Prompt templates (research, analysis, map-reduce)
+      nodes/                # Graph nodes (intake, research, analyze, ...)
+      tools/                # Agent tools (search, query, store, context)
+    voice/
+      graph.py              # Voice StateGraph (prepare -> slack -> email -> confirm)
+      state.py              # VoiceState (query, llm_client_type, llm_client_model_id, llm_client_model_fallback_id, analysis_result, ...)
+      prompts/              # Prompt templates (format_message)
+      nodes/                # Graph nodes (prepare_delivery, deliver_slack, deliver_email, confirm)
+      tools/                # MCP tools (slack_send, slack_search, email_send, email_search)
   api/
     auth/                   # JWT authentication (passwords, jwt_handler, repository, dependencies)
-    routes/                 # FastAPI route handlers (auth, research, models, health)
-    schemas/                # Request/response Pydantic models (incl. auth schemas)
+    routes/                 # FastAPI route handlers (auth, agents, models, health, conversations, costs)
+    schemas/                # Request/response Pydantic models (incl. auth, agents schemas)
     middleware/
       auth.py               # API key + JWT Bearer middleware
-      rate_limiter.py        # slowapi rate limiter (per-endpoint limits)
-      security_headers.py    # Response security headers (OWASP)
-      error_handler.py       # Structured error handling
+      rate_limiter.py       # slowapi rate limiter (per-endpoint limits)
+      security_headers.py   # Response security headers (OWASP)
+      error_handler.py      # Structured error handling
   memory/                   # DynamoDB checkpointer, memory store
   integrations/
     llm.py                  # Multi-provider LLM abstraction (invoke, fallback, allowlist, guardrails, safety)
     cost_tracker.py         # Per-conversation token usage and cost tracking (DynamoDB)
     guardrails.py           # AWS Bedrock Guardrails (content filters, PII, denied topics)
     prompt_caching.py       # Anthropic prompt caching on Bedrock
-    prompt_management.py    # Cloud prompt management (Bedrock/Vertex AI → Redis → local fallback)
+    prompt_management.py    # Cloud prompt management (Bedrock/Vertex AI -> Redis -> local fallback)
+  services/
+    agent_logger.py         # Agent execution logging (DynamoDB)
   self_improvement/         # Self-improvement pipeline
     evaluation/             # DeepEval metrics, DynamoDB persistence, LangSmith feedback
     analysis/               # Pattern detection, quality tracking (Redis), report generation

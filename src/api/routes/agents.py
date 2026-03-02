@@ -89,6 +89,8 @@ async def run_supervisor(
             "brain_result": {},
             "voice_result": {},
             "agent_logs": [],
+            "routed_agents": [],
+            "routing_decision": "",
             "current_agent": "brain",
             "error": None,
         }
@@ -100,6 +102,8 @@ async def run_supervisor(
         brain_result = final_state.get("brain_result", {})
         voice_result = final_state.get("voice_result", {})
         agent_logs_raw = final_state.get("agent_logs", [])
+        routed_agents = final_state.get("routed_agents", [])
+        routing_decision = final_state.get("routing_decision", "")
 
         if final_state.get("error"):
             await update_session_status(session_id, "failed", latency_ms=latency_ms)
@@ -127,6 +131,8 @@ async def run_supervisor(
             sources=brain_result.get("sources", []),
             topic=brain_result.get("topic", ""),
             generated_at=brain_result.get("generated_at"),
+            routed_agents=routed_agents,
+            routing_decision=routing_decision,
             delivery=delivery,
             agent_logs=[
                 AgentLogEntry(
@@ -168,7 +174,7 @@ async def run_supervisor(
     response_model=SupervisorResponse,
     status_code=200,
     summary="Run Brain agent directly",
-    description="Direct Brain invocation (same logic as /research). Includes agent logging.",
+    description="Direct Brain invocation. Includes agent logging.",
     responses={
         200: {"description": "Analysis completed successfully"},
         500: {"model": ErrorResponse, "description": "Internal server error"},
@@ -205,7 +211,7 @@ async def run_voice(
     user: dict[str, Any] = Depends(get_current_user),
 ) -> VoiceResponse:
     """Run Voice agent directly with provided analysis result."""
-    session_id = body.session_id or str(ULID())
+    session_id = body.session_id
     log = logger.bind(session_id=session_id, user_id=user["user_id"])
     log.info("voice_direct_request_received")
 
@@ -214,10 +220,18 @@ async def run_voice(
     if voice is None:
         raise HTTPException(status_code=503, detail="Voice agent not registered")
 
+    settings = get_settings()
+
     voice_state: dict[str, Any] = {
         "messages": [],
         "session_id": session_id,
         "user_id": user["user_id"],
+        "query": body.query,
+        "llm_client_type": body.llm_client_type,
+        "llm_client_model_id": body.llm_client_model_id,
+        "llm_client_model_fallback_id": body.llm_client_model_fallback_id,
+        "user_email": user.get("email", ""),
+        "slack_channel": settings.slack_default_channel,
         "analysis_result": body.analysis_result,
         "slack_message": "",
         "email_body": "",

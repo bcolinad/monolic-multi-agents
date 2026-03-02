@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     dynamodb_agent_execution_logs_table: str = "agent_execution_logs"
     voice_model_id: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
+    # ── MCP — Slack ────────────────────────────────────
+    slack_mcp_enabled: bool = False
+    slack_bot_token: str = ""
+    slack_default_channel: str = ""
+
+    # ── MCP — Email ────────────────────────────────────
+    email_mcp_enabled: bool = False
+    email_smtp_host: str = ""
+    email_smtp_port: int = 587
+    email_smtp_user: str = ""
+    email_smtp_password: str = ""
+    email_from_address: str = ""
+
     # ── OpenSearch ───────────────────────────────────
     opensearch_endpoint: str = "http://localhost:9200"
     opensearch_index: str = "knowledge_base"

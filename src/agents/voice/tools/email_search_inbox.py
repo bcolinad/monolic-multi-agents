@@ -21,9 +21,20 @@ async def email_search_inbox(query: str) -> str:
     Returns:
         Search results or placeholder state.
     """
+    from src.config import get_settings
+
+    settings = get_settings()
+
+    if not settings.email_mcp_enabled:
+        logger.info("email_search_not_enabled", query=query[:100])
+        return "Email MCP not enabled — no results"
+
+    if not settings.email_smtp_host:
+        logger.warning("email_search_not_configured", query=query[:100])
+        return "Email MCP not configured — missing SMTP host"
+
     logger.info(
-        "email_search_inbox_placeholder",
+        "email_search_pending",
         query=query[:100],
-        reason="MCP not configured",
     )
-    return "Email MCP not configured — no results"
+    return "Email MCP integration pending — no results"

@@ -42,8 +42,13 @@ async def deliver_email(state: VoiceState) -> dict[str, Any]:
         }
 
     try:
-        result = await email_send.ainvoke({"to": "research@example.com", "subject": subject, "body": body})
-        delivered = "not configured" not in str(result).lower()
+        from src.config import get_settings
+
+        settings = get_settings()
+        recipient = state.get("user_email") or settings.email_from_address or ""
+
+        result = await email_send.ainvoke({"to": recipient, "subject": subject, "body": body})
+        delivered = all(phrase not in str(result).lower() for phrase in ("not configured", "not enabled", "pending"))
 
         log.info("deliver_email_complete", delivered=delivered)
         return {

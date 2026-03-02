@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Research Analyst Agent",
-    "description": "API collection for the Research Analyst Agent — includes authentication, research queries, conversation history, cost history, model listing, and health checks.",
+    "description": "API collection for the Research Analyst Agent — includes authentication, multi-agent endpoints (supervisor, brain, voice), conversation history, cost history, model listing, and health checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -126,37 +126,6 @@
               "raw": "{{base_url}}/api/v1/auth/logout",
               "host": ["{{base_url}}"],
               "path": ["api", "v1", "auth", "logout"]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Research",
-      "description": "Submit research queries for analysis.",
-      "item": [
-        {
-          "name": "Submit Research",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\"\n}"
-            },
-            "url": {
-              "raw": "{{base_url}}/api/v1/research",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "research"]
             }
           }
         }
@@ -435,6 +404,47 @@
       "item": [
         {
           "name": "Run Supervisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.test('Has session_id', function () {",
+                  "        pm.expect(data.session_id).to.be.a('string');",
+                  "    });",
+                  "    pm.environment.set('session_id', data.session_id);",
+                  "    pm.test('Has summary and confidence', function () {",
+                  "        pm.expect(data).to.have.property('summary');",
+                  "        pm.expect(data).to.have.property('confidence');",
+                  "        pm.expect(data.confidence).to.be.within(0, 1);",
+                  "    });",
+                  "    pm.test('Has routed_agents list', function () {",
+                  "        pm.expect(data.routed_agents).to.be.an('array');",
+                  "        pm.expect(data.routed_agents).to.include('brain');",
+                  "    });",
+                  "    pm.test('Has routing_decision explanation', function () {",
+                  "        pm.expect(data.routing_decision).to.be.a('string');",
+                  "        pm.expect(data.routing_decision.length).to.be.above(0);",
+                  "    });",
+                  "    pm.test('Has agent_logs audit trail', function () {",
+                  "        pm.expect(data.agent_logs).to.be.an('array');",
+                  "        pm.expect(data.agent_logs.length).to.be.above(0);",
+                  "    });",
+                  "    pm.test('Has delivery status when deliver=true', function () {",
+                  "        if (data.routed_agents.includes('voice')) {",
+                  "            pm.expect(data.delivery).to.not.be.null;",
+                  "            pm.expect(data.delivery).to.have.property('slack_delivered');",
+                  "            pm.expect(data.delivery).to.have.property('email_delivered');",
+                  "        }",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -449,7 +459,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"deliver\": true\n}"
+              "raw": "{\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"max_iterations\": 3,\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"llm_client_model_fallback_id\": null,\n  \"deliver\": true\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/v1/agents/supervisor",
@@ -460,6 +470,33 @@
         },
         {
           "name": "Run Brain",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.test('Has session_id', function () {",
+                  "        pm.expect(data.session_id).to.be.a('string');",
+                  "    });",
+                  "    pm.test('Brain-only: routed_agents should contain only brain', function () {",
+                  "        pm.expect(data.routed_agents).to.be.an('array');",
+                  "        pm.expect(data.routed_agents).to.include('brain');",
+                  "        pm.expect(data.routed_agents).to.not.include('voice');",
+                  "    });",
+                  "    pm.test('Routing decision mentions deliver=False', function () {",
+                  "        pm.expect(data.routing_decision).to.include('deliver=False');",
+                  "    });",
+                  "    pm.test('No delivery status for brain-only', function () {",
+                  "        pm.expect(data.delivery).to.be.null;",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -485,6 +522,32 @@
         },
         {
           "name": "Run Voice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    pm.test('Has session_id', function () {",
+                  "        pm.expect(data.session_id).to.be.a('string');",
+                  "    });",
+                  "    pm.test('Has delivery status', function () {",
+                  "        pm.expect(data.delivery).to.not.be.null;",
+                  "        pm.expect(data.delivery).to.have.property('slack_delivered');",
+                  "        pm.expect(data.delivery).to.have.property('email_delivered');",
+                  "        pm.expect(data.delivery).to.have.property('slack_detail');",
+                  "        pm.expect(data.delivery).to.have.property('email_detail');",
+                  "    });",
+                  "    pm.test('Has agent_logs', function () {",
+                  "        pm.expect(data.agent_logs).to.be.an('array');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -499,7 +562,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"analysis_result\": {\n    \"summary\": \"Test summary\",\n    \"key_findings\": [\"Finding 1\"],\n    \"confidence\": 0.85,\n    \"topic\": \"test\"\n  }\n}"
+              "raw": "{\n  \"session_id\": \"replace-with-session-id\",\n  \"query\": \"What are the latest developments in quantum computing?\",\n  \"llm_client_type\": \"bedrock\",\n  \"llm_client_model_id\": \"us.anthropic.claude-sonnet-4-20250514-v1:0\",\n  \"llm_client_model_fallback_id\": null,\n  \"analysis_result\": {\n    \"summary\": \"Test summary\",\n    \"key_findings\": [\"Finding 1\"],\n    \"confidence\": 0.85,\n    \"topic\": \"test\"\n  }\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/v1/agents/voice",

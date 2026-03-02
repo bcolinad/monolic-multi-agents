@@ -47,9 +47,15 @@ async def prepare_delivery(state: VoiceState) -> dict[str, Any]:
 
         settings = get_settings()
 
+        # Use LLM config from state; fall back to voice defaults from settings
+        client_type = state.get("llm_client_type") or "bedrock"
+        model_id = state.get("llm_client_model_id") or settings.voice_model_id
+        fallback_model_id = state.get("llm_client_model_fallback_id")
+
         response = await invoke_llm_with_fallback(
             prompt=FORMAT_MESSAGE_PROMPT,
             invoke_kwargs={
+                "query": state.get("query", ""),
                 "topic": analysis.get("topic", ""),
                 "summary": analysis.get("summary", ""),
                 "key_findings": json.dumps(analysis.get("key_findings", [])),
@@ -57,8 +63,9 @@ async def prepare_delivery(state: VoiceState) -> dict[str, Any]:
                 "sources": json.dumps(analysis.get("sources", [])),
                 "temporal_changes": json.dumps(analysis.get("temporal_changes", [])),
             },
-            client_type="bedrock",
-            model_id=settings.voice_model_id,
+            client_type=client_type,
+            model_id=model_id,
+            fallback_model_id=fallback_model_id,
             session_id=state.get("session_id", ""),
             user_id=state.get("user_id", ""),
         )

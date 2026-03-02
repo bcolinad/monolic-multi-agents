@@ -72,6 +72,17 @@ class SupervisorResponse(BaseModel):
     sources: list[dict[str, Any]] = Field(default_factory=list)
     topic: str = Field(default="", description="Research topic")
     generated_at: datetime | None = Field(default=None, description="Generation timestamp")
+    routed_agents: list[str] = Field(
+        default_factory=list,
+        description="Ordered list of agents that were invoked (e.g. ['brain', 'voice'])",
+    )
+    routing_decision: str = Field(
+        default="",
+        description=(
+            "Human-readable explanation of why the supervisor routed the query "
+            "to each agent, including the reasoning behind the routing decision"
+        ),
+    )
     delivery: DeliveryStatus | None = Field(default=None, description="Delivery status")
     agent_logs: list[AgentLogEntry] = Field(default_factory=list, description="Audit trail")
 
@@ -79,8 +90,14 @@ class SupervisorResponse(BaseModel):
 class VoiceRequest(BaseModel):
     """Request body for direct Voice agent invocation."""
 
+    session_id: str = Field(min_length=1, description="Session identifier")
+    query: str = Field(min_length=1, max_length=5000, description="Original research query")
+    llm_client_type: Literal["bedrock", "vertexai"] = Field(default="bedrock", description="LLM provider")
+    llm_client_model_id: str = Field(min_length=1, description="Model ID for the LLM provider")
+    llm_client_model_fallback_id: str | None = Field(
+        default=None, min_length=1, description="Optional fallback model ID"
+    )
     analysis_result: dict[str, Any] = Field(description="AnalysisResult dict to deliver")
-    session_id: str | None = Field(default=None, description="Optional session ID")
 
 
 class VoiceResponse(BaseModel):

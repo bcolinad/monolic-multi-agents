@@ -73,6 +73,12 @@ def _register_mock_agents() -> None:
                     "status": "success",
                 }
             ],
+            "routed_agents": ["brain", "voice"],
+            "routing_decision": (
+                "Brain agent completed research successfully. "
+                "Routing to Voice agent for delivery via Slack and Email "
+                "because deliver=True was requested."
+            ),
             "error": None,
         }
     )
@@ -160,6 +166,8 @@ class TestRunSupervisor:
         assert resp.status_code == 200
         data = resp.json()
         assert data["summary"] == "Test summary"
+        assert data["routed_agents"] == ["brain", "voice"]
+        assert "deliver=True" in data["routing_decision"]
         assert len(data["agent_logs"]) == 1
 
 
@@ -170,7 +178,12 @@ class TestRunVoice:
     async def test_voice_not_registered(self, auth_client: AsyncClient) -> None:
         resp = await auth_client.post(
             "/api/v1/agents/voice",
-            json={"analysis_result": {"summary": "test"}},
+            json={
+                "session_id": "test-session",
+                "query": "test query",
+                "llm_client_model_id": "test-model",
+                "analysis_result": {"summary": "test"},
+            },
         )
         assert resp.status_code == 503
 
@@ -188,7 +201,12 @@ class TestRunVoice:
             }
             resp = await auth_client.post(
                 "/api/v1/agents/voice",
-                json={"analysis_result": {"summary": "test", "topic": "test"}},
+                json={
+                    "session_id": "test-session",
+                    "query": "test query",
+                    "llm_client_model_id": "test-model",
+                    "analysis_result": {"summary": "test", "topic": "test"},
+                },
             )
 
         assert resp.status_code == 200

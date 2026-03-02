@@ -22,10 +22,21 @@ async def slack_search_messages(query: str, channel: str = "") -> str:
     Returns:
         Search results or placeholder state.
     """
+    from src.config import get_settings
+
+    settings = get_settings()
+
+    if not settings.slack_mcp_enabled:
+        logger.info("slack_search_not_enabled", query=query[:100])
+        return "Slack MCP not enabled — no results"
+
+    if not settings.slack_bot_token:
+        logger.warning("slack_search_not_configured", query=query[:100])
+        return "Slack MCP not configured — missing bot token"
+
     logger.info(
-        "slack_search_messages_placeholder",
+        "slack_search_pending",
         query=query[:100],
         channel=channel,
-        reason="MCP not configured",
     )
-    return "Slack MCP not configured — no results"
+    return "Slack MCP integration pending — no results"

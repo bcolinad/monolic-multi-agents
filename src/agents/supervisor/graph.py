@@ -98,13 +98,34 @@ async def invoke_brain(state: SupervisorState) -> dict[str, Any]:
         error_detail=error_detail,
     )
 
-    next_agent = "voice" if state.get("deliver", True) and status == "success" else "done"
+    deliver = state.get("deliver", True)
+    next_agent = "voice" if deliver and status == "success" else "done"
+
+    # Build routing decision explaining *why* the supervisor routed this way
+    if status != "success":
+        routing_reason = (
+            f"Brain agent failed (status={status}). "
+            f"Skipping Voice delivery. Error: {error_detail}"
+        )
+    elif deliver:
+        routing_reason = (
+            "Brain agent completed research successfully. "
+            "Routing to Voice agent for delivery via Slack and Email "
+            "because deliver=True was requested."
+        )
+    else:
+        routing_reason = (
+            "Brain agent completed research successfully. "
+            "Skipping Voice agent because deliver=False was requested."
+        )
 
     log.info("brain_complete", duration_ms=duration_ms, status=status, next_agent=next_agent)
 
     return {
         "brain_result": brain_result,
         "agent_logs": [log_entry],
+        "routed_agents": ["brain"],
+        "routing_decision": routing_reason,
         "current_agent": next_agent,
         "error": error_detail,
     }
@@ -139,6 +160,12 @@ async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
         "messages": [],
         "session_id": state["session_id"],
         "user_id": state["user_id"],
+        "query": state.get("query", ""),
+        "llm_client_type": state["llm_client_type"],
+        "llm_client_model_id": state["llm_client_model_id"],
+        "llm_client_model_fallback_id": state.get("llm_client_model_fallback_id"),
+        "user_email": "",
+        "slack_channel": "",
         "analysis_result": state.get("brain_result", {}),
         "slack_message": "",
         "email_body": "",
@@ -189,9 +216,14 @@ async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
 
     log.info("voice_complete", duration_ms=duration_ms, status=status)
 
+    # Append voice to routed_agents list
+    existing_routed = list(state.get("routed_agents", []))
+    existing_routed.append("voice")
+
     return {
         "voice_result": voice_result,
         "agent_logs": [log_entry],
+        "routed_agents": existing_routed,
         "current_agent": "done",
     }
 

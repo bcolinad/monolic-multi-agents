@@ -16,6 +16,7 @@ FORMAT_MESSAGE_SYSTEM = (
 )
 
 FORMAT_MESSAGE_USER = (
+    "Original Query: {query}\n"
     "Format the following analysis result for delivery:\n\n"
     "Topic: {topic}\n"
     "Summary: {summary}\n"

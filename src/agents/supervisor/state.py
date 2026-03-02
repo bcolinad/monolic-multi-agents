@@ -29,6 +29,9 @@ class SupervisorState(TypedDict):
         brain_result: AnalysisResult dict from Brain agent.
         voice_result: Delivery status dict from Voice agent.
         agent_logs: List of AgentLogEntry dicts for audit trail.
+        routed_agents: Ordered list of agents that were invoked.
+        routing_decision: Human-readable explanation of why the supervisor
+            routed the query to each agent.
         current_agent: Current routing state ("brain", "voice", or "done").
         error: Error information if a node fails.
     """
@@ -45,5 +48,7 @@ class SupervisorState(TypedDict):
     brain_result: dict[str, Any]
     voice_result: dict[str, Any]
     agent_logs: list[dict[str, Any]]
+    routed_agents: list[str]
+    routing_decision: str
     current_agent: str
     error: str | None

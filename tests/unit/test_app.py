@@ -16,7 +16,7 @@ class TestApp:
         """App should have health and research routes registered."""
         route_paths = [route.path for route in app.routes]
         assert "/health" in route_paths
-        assert "/api/v1/research" in route_paths
+        assert "/api/v1/agents/brain" in route_paths
 
     @pytest.mark.asyncio
     async def test_docs_endpoint(self) -> None:
