@@ -1,1 +1,1 @@
-"""Research Analyst Agent — single LangGraph agent on AWS Bedrock."""
+"""Monolic Multi-Agents — multi-agent system on AWS Bedrock."""

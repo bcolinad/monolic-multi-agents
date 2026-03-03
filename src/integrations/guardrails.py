@@ -33,7 +33,7 @@ def get_guardrail_config() -> dict[str, Any] | None:
     }
 
 
-def create_research_guardrail(name: str = "research-analyst-guardrail") -> dict[str, Any]:
+def create_research_guardrail(name: str = "monolic-multi-agents-guardrail") -> dict[str, Any]:
     """Create or update a Bedrock guardrail with the full research safety suite.
 
     Creates a guardrail with:
@@ -59,7 +59,7 @@ def create_research_guardrail(name: str = "research-analyst-guardrail") -> dict[
 
     guardrail_params: dict[str, Any] = {
         "name": name,
-        "description": "Safety guardrail for the Research Analyst Agent",
+        "description": "Safety guardrail for the Monolic Multi-Agents system",
         "blockedInputMessaging": "Your request was blocked by our safety filters. Please rephrase your query.",
         "blockedOutputsMessaging": "The response was blocked by our safety filters.",
         "contentPolicyConfig": {

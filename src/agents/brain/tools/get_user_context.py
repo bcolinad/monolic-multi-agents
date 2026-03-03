@@ -34,7 +34,7 @@ async def get_user_context(user_id: str) -> dict[str, Any]:
     log = logger.bind(tool="get_user_context", user_id=user_id)
     log.info("retrieving_user_context")
 
-    tracer = trace.get_tracer("research-analyst-agent", "1.0.0")
+    tracer = trace.get_tracer("monolic-multi-agents", "1.0.0")
     with tracer.start_as_current_span("agent.tool.get_user_context") as span:
         span.set_attribute("agent.tool.name", "get_user_context")
 

@@ -20,7 +20,7 @@ logger = structlog.get_logger(__name__)
 
 PROMPT_IMPROVEMENT_SYSTEM = """\
 You are a prompt engineering expert analyzing the performance \
-of an AI research analyst agent. Analyze quality metrics and error patterns, then propose \
+of the Monolic Multi-Agents system. Analyze quality metrics and error patterns, then propose \
 specific improvements to the agent's prompts.
 
 You will receive:

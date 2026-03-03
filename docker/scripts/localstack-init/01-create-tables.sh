@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create DynamoDB tables for the Research Analyst Agent
+# Create DynamoDB tables for the Monolic Multi-Agents system
 # This script runs automatically when LocalStack starts.
 
 set -euo pipefail

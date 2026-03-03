@@ -86,7 +86,7 @@ class Settings(BaseSettings):
 
     # ── LangSmith ───────────────────────────────────
     langsmith_api_key: str = ""
-    langsmith_project: str = "research-analyst-agent"
+    langsmith_project: str = "monolic-multi-agents"
     langsmith_tracing: bool = True
 
     # ── DeepEval ─────────────────────────────────────
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
 
     # ── OpenTelemetry ────────────────────────────────
     otel_enabled: bool = True
-    otel_service_name: str = "research-analyst-agent"
+    otel_service_name: str = "monolic-multi-agents"
     otel_exporter_endpoint: str = "http://localhost:4317"
     otel_traces_enabled: bool = True
     otel_metrics_enabled: bool = True

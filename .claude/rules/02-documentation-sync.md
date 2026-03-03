@@ -25,12 +25,12 @@ Any code change that touches:
 
 | What Changed | Required Update |
 |---|---|
-| API endpoints added/removed/renamed | Add/remove/rename requests in `postman/research-analyst-agent.postman_collection.json` |
+| API endpoints added/removed/renamed | Add/remove/rename requests in `postman/monolic-multi-agents.postman_collection.json` |
 | Request body fields added/removed/renamed | Update the `raw` body JSON in the corresponding request |
 | Response fields added/removed/renamed | Update or add test scripts (`event[listen=test]`) validating the new fields |
 | URL paths, query params, or path params changed | Update request URLs and params |
 | Auth mechanism changed | Update auth config in collection or individual requests |
-| New env vars needed for API calls | Add variables to `postman/research-analyst-agent.postman_environment.json` |
+| New env vars needed for API calls | Add variables to `postman/monolic-multi-agents.postman_environment.json` |
 
 ### 2. `docs/architecture.md` — Architecture Diagram and Documentation
 

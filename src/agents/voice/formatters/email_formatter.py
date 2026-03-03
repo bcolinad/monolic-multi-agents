@@ -158,7 +158,7 @@ def format_email(analysis: dict[str, Any]) -> tuple[str, str]:
     sections.append(
         '<div style="padding:16px 32px;border-top:1px solid #eee;border-radius:0 0 8px 8px;">'
         f'<p style="margin:0;font-size:12px;color:#999999;text-align:center;">'
-        f"Generated: {ts} | Research Analyst Agent</p>"
+        f"Generated: {ts} | Monolic Multi-Agents</p>"
         "</div>"
     )
 

@@ -166,4 +166,4 @@ class TestFormatEmail:
     def test_footer_contains_generated_at(self) -> None:
         html_body, _ = format_email(_full_analysis())
         assert "2026-01-15 10:00 UTC" in html_body
-        assert "Research Analyst Agent" in html_body
+        assert "Monolic Multi-Agents" in html_body

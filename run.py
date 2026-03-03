@@ -1,4 +1,4 @@
-"""Entry point for the Research Analyst Agent."""
+"""Entry point for the Monolic Multi-Agents system."""
 
 import sys
 

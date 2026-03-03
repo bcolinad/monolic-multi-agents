@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from opentelemetry import metrics
 
-_meter = metrics.get_meter("research-analyst-agent", "1.0.0")
+_meter = metrics.get_meter("monolic-multi-agents", "1.0.0")
 
 # ── Latency (Histograms) ──────────────────────────────
 http_request_duration = _meter.create_histogram(

@@ -1,7 +1,7 @@
 [project]
-name = "research-analyst-agent"
+name = "monolic-multi-agents"
 version = "1.0.0"
-description = "Research & Analysis Agent — single LangGraph agent on AWS Bedrock"
+description = "Monolic Multi-Agents — multi-agent system on AWS Bedrock"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }

@@ -1,10 +1,10 @@
-# Research Analyst Agent
+# Monolic Multi-Agents
 
 An autonomous AI research agent that investigates topics, retrieves knowledge from multiple data stores, tracks how facts evolve over time, and delivers structured analysis — orchestrated by a multi-agent system built with LangChain + LangGraph on AWS Bedrock.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/downloads/)
-[![Build](https://img.shields.io/github/actions/workflow/status/bcolinad/research-analyst-agent/test.yml?branch=main&label=tests)](https://github.com/bcolinad/research-analyst-agent/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/bcolinad/monolic-multi-agents/test.yml?branch=main&label=tests)](https://github.com/bcolinad/monolic-multi-agents/actions)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen.svg)]()
 
 ## About
@@ -164,8 +164,8 @@ Retrieved documents carry metadata through the entire RAG pipeline:
 
 ```bash
 # Clone the repository
-git clone https://github.com/bcolinad/research-analyst-agent.git
-cd research-analyst-agent
+git clone https://github.com/bcolinad/monolic-multi-agents.git
+cd monolic-multi-agents
 
 # Start infrastructure (LocalStack, Redis, OpenSearch)
 make docker-up
@@ -383,7 +383,7 @@ The app is instrumented with OpenTelemetry. Traces and metrics are sent to an OT
 1. Start infrastructure: `make docker-up`
 2. Open [http://localhost:16686](http://localhost:16686) — Jaeger UI
 3. Send a request to the API
-4. In Jaeger, select service `research-analyst-agent` and click **Find Traces**
+4. In Jaeger, select service `monolic-multi-agents` and click **Find Traces**
 
 You'll see distributed traces covering HTTP requests, LLM calls, database queries, and tool invocations.
 

@@ -1,4 +1,4 @@
-"""Exception hierarchy for the Research Analyst Agent.
+"""Exception hierarchy for the Monolic Multi-Agents system.
 
 Base: AgentBaseError
 Subclasses: AuthenticationError, ResearchError, MemoryError, MCPError,

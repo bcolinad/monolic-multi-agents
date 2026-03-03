@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Research Analyst Agent",
-    "description": "API collection for the Research Analyst Agent — includes authentication, multi-agent endpoints (supervisor, brain, voice), conversation history, cost history, model listing, and health checks.",
+    "name": "Monolic Multi-Agents",
+    "description": "API collection for Monolic Multi-Agents — includes authentication, multi-agent endpoints (supervisor, brain, voice), conversation history, cost history, model listing, and health checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

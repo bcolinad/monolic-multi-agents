@@ -113,12 +113,12 @@ Use the tables below to determine what to update based on what changed.
 
 | What Changed | File to Update |
 |---|---|
-| API endpoints (added/removed/renamed) | `postman/research-analyst-agent.postman_collection.json` — add/remove/rename requests |
-| Request/response schemas (fields, types, validation) | `postman/research-analyst-agent.postman_collection.json` — update request body, headers, and example responses |
-| URL paths, query params, or path params | `postman/research-analyst-agent.postman_collection.json` — update request URLs and params |
-| Auth mechanism changes | `postman/research-analyst-agent.postman_collection.json` — update auth config in collection or requests |
-| New env vars needed for API calls | `postman/research-analyst-agent.postman_environment.json` — add new variables |
-| Base URL or port changes | `postman/research-analyst-agent.postman_environment.json` — update `base_url` variable |
+| API endpoints (added/removed/renamed) | `postman/monolic-multi-agents.postman_collection.json` — add/remove/rename requests |
+| Request/response schemas (fields, types, validation) | `postman/monolic-multi-agents.postman_collection.json` — update request body, headers, and example responses |
+| URL paths, query params, or path params | `postman/monolic-multi-agents.postman_collection.json` — update request URLs and params |
+| Auth mechanism changes | `postman/monolic-multi-agents.postman_collection.json` — update auth config in collection or requests |
+| New env vars needed for API calls | `postman/monolic-multi-agents.postman_environment.json` — add new variables |
+| Base URL or port changes | `postman/monolic-multi-agents.postman_environment.json` — update `base_url` variable |
 
 ### .env.example and .env
 

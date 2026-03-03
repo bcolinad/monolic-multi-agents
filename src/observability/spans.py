@@ -20,7 +20,7 @@ from src.observability.otel_metrics import (
     agent_tool_invocation_count,
 )
 
-_tracer = trace.get_tracer("research-analyst-agent", "1.0.0")
+_tracer = trace.get_tracer("monolic-multi-agents", "1.0.0")
 
 
 def traced_node(name: str) -> Callable[..., Any]:

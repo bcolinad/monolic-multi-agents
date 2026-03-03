@@ -10,7 +10,7 @@ structure from the prompt-engineering-patterns skill.
 # ---------------------------------------------------------------------------
 
 ANALYST_ROLE = (
-    "You are a research analyst agent specializing in investigating topics, "
+    "You are a monolic multi-agents research analyst specializing in investigating topics, "
     "tracking the evolution of facts over time, and producing structured, "
     "evidence-based analysis."
 )

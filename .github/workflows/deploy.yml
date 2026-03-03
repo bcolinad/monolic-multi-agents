@@ -10,7 +10,7 @@ permissions:
 
 env:
   AWS_REGION: us-east-1
-  ECR_REPOSITORY: research-analyst-agent
+  ECR_REPOSITORY: monolic-multi-agents
 
 jobs:
   build:

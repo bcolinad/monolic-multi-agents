@@ -1,4 +1,4 @@
-# Contributing to Research Analyst Agent
+# Contributing to Monolic Multi-Agents
 
 Thank you for your interest in contributing! This guide covers everything you need to get started.
 
@@ -19,7 +19,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ```bash
 git clone <repo-url>
-cd research-analyst-agent
+cd monolic-multi-agents
 
 # Start infrastructure (LocalStack, Redis, OpenSearch)
 make docker-up
@@ -205,9 +205,9 @@ docs/
 
 ## Reporting Issues
 
-- **Bugs:** Use the [Bug Report](https://github.com/your-org/research-analyst-agent/issues/new?template=bug_report.yml) template
-- **Features:** Use the [Feature Request](https://github.com/your-org/research-analyst-agent/issues/new?template=feature_request.yml) template
-- **Docs:** Use the [Documentation](https://github.com/your-org/research-analyst-agent/issues/new?template=documentation.yml) template
+- **Bugs:** Use the [Bug Report](https://github.com/your-org/monolic-multi-agents/issues/new?template=bug_report.yml) template
+- **Features:** Use the [Feature Request](https://github.com/your-org/monolic-multi-agents/issues/new?template=feature_request.yml) template
+- **Docs:** Use the [Documentation](https://github.com/your-org/monolic-multi-agents/issues/new?template=documentation.yml) template
 - **Security:** See [SECURITY.md](SECURITY.md) — do **not** open a public issue
 
 ## License

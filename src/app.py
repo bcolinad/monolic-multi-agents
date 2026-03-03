@@ -110,7 +110,7 @@ _settings = get_settings()
 _is_production = _settings.app_env == "production"
 
 app = FastAPI(
-    title="Research Analyst Agent",
+    title="Monolic Multi-Agents",
     description="Single research agent that analyzes topics, retrieves knowledge, "
     "tracks fact evolution over time, and produces structured analysis.",
     version="1.0.0",

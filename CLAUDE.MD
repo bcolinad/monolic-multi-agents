@@ -1,4 +1,4 @@
-# CLAUDE.md — Research & Analysis Agent
+# CLAUDE.md — Monolic Multi-Agents
 
 ## Project
 

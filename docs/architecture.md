@@ -1,9 +1,9 @@
-# Architecture — Research Analyst Agent
+# Architecture — Monolic Multi-Agents
 
 > Render at [https://app.eraser.io](https://app.eraser.io) using diagram-as-code.
 
 ```eraser
-// Research Analyst Agent — Multi-Agent System Architecture
+// Monolic Multi-Agents — System Architecture
 
 Client [shape: user]
 
