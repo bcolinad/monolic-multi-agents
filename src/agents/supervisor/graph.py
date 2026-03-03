@@ -120,8 +120,24 @@ async def classify_intent(state: SupervisorState) -> dict[str, Any]:
         }
 
 
+def _needs_delivery(state: SupervisorState) -> bool:
+    """Check if delivery is requested based on delivery_channels or destinations.
+
+    Returns True when the user explicitly requested delivery channels
+    OR when an email/slack destination was extracted, regardless of
+    the LLM's intent classification.
+    """
+    if state.get("delivery_channels"):
+        return True
+    return bool(state.get("extracted_email") or state.get("extracted_slack_channel"))
+
+
 def _route_after_classify(state: SupervisorState) -> str:
     """Route based on classified intent.
+
+    Uses delivery_channels as a safety net: if the LLM extracted
+    delivery destinations, Voice will always be invoked even when
+    the intent field doesn't say so.
 
     Args:
         state: Current supervisor state with intent field.
@@ -135,7 +151,7 @@ def _route_after_classify(state: SupervisorState) -> str:
         return "finalize"
     if intent == "delivery_only":
         # Delivery-only: skip brain, go straight to voice
-        if state.get("extracted_email") or state.get("extracted_slack_channel"):
+        if _needs_delivery(state):
             return "invoke_voice"
         return "finalize"
     # research_only and research_and_delivery both start with brain
@@ -220,17 +236,20 @@ async def invoke_brain(state: SupervisorState) -> dict[str, Any]:
     )
 
     intent = state.get("intent", "research_only")
+    needs_voice = intent == "research_and_delivery" or _needs_delivery(state)
+
     if status != "success":
         next_agent = "done"
         routing_reason = (
             f"Brain agent failed (status={status}). "
             f"Skipping Voice delivery. Error: {error_detail}"
         )
-    elif intent == "research_and_delivery":
+    elif needs_voice:
         next_agent = "voice"
         routing_reason = (
             "Brain agent completed research successfully. "
-            "Routing to Voice agent for delivery (intent=research_and_delivery)."
+            "Routing to Voice agent for delivery "
+            f"(intent={intent}, delivery_channels={state.get('delivery_channels', [])})."
         )
     else:
         next_agent = "done"
