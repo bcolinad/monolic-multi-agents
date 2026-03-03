@@ -34,6 +34,14 @@ async def deliver_slack(state: VoiceState) -> dict[str, Any]:
     log = logger.bind(node="deliver_slack", session_id=state.get("session_id", ""))
     log.info("deliver_slack_started")
 
+    # Skip if Slack delivery was not requested by the user
+    if not state.get("send_slack", True):
+        log.info("deliver_slack_skipped", reason="not requested")
+        return {
+            "slack_delivered": False,
+            "slack_delivery_detail": "Slack delivery not requested",
+        }
+
     message = state.get("slack_message", "")
     if not message:
         return {

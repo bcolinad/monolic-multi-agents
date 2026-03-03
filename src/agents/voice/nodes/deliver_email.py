@@ -34,6 +34,14 @@ async def deliver_email(state: VoiceState) -> dict[str, Any]:
     log = logger.bind(node="deliver_email", session_id=state.get("session_id", ""))
     log.info("deliver_email_started")
 
+    # Skip if Email delivery was not requested by the user
+    if not state.get("send_email", True):
+        log.info("deliver_email_skipped", reason="not requested")
+        return {
+            "email_delivered": False,
+            "email_delivery_detail": "Email delivery not requested",
+        }
+
     body = state.get("email_body", "")
     subject = state.get("email_subject", "")
 

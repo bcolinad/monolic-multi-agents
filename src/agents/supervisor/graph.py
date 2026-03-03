@@ -68,6 +68,11 @@ async def classify_intent(state: SupervisorState) -> dict[str, Any]:
 
         extracted_email = parsed.get("email", "")
         extracted_slack_channel = parsed.get("slack_channel", "")
+        delivery_channels = parsed.get("delivery_channels", [])
+        if not isinstance(delivery_channels, list):
+            delivery_channels = []
+        # Normalize to lowercase valid values only
+        delivery_channels = [ch for ch in (str(c).lower() for c in delivery_channels) if ch in ("slack", "email")]
         clarification = parsed.get("clarification", "")
 
         # If intent requires delivery but no destination is available, request clarification
@@ -82,7 +87,8 @@ async def classify_intent(state: SupervisorState) -> dict[str, Any]:
         routing_reason = (
             f"Intent classified as '{intent}'. "
             f"Extracted email: '{extracted_email}', "
-            f"Slack channel: '{extracted_slack_channel}'."
+            f"Slack channel: '{extracted_slack_channel}', "
+            f"Delivery channels: {delivery_channels}."
         )
 
         log.info(
@@ -90,12 +96,14 @@ async def classify_intent(state: SupervisorState) -> dict[str, Any]:
             intent=intent,
             extracted_email=extracted_email,
             extracted_slack_channel=extracted_slack_channel,
+            delivery_channels=delivery_channels,
         )
 
         return {
             "intent": intent,
             "extracted_email": extracted_email,
             "extracted_slack_channel": extracted_slack_channel,
+            "delivery_channels": delivery_channels,
             "clarification_needed": clarification,
             "routing_decision": routing_reason,
         }
@@ -105,6 +113,7 @@ async def classify_intent(state: SupervisorState) -> dict[str, Any]:
             "intent": "research_only",
             "extracted_email": "",
             "extracted_slack_channel": "",
+            "delivery_channels": [],
             "clarification_needed": "",
             "routing_decision": f"Intent classification failed ({exc}); defaulting to research_only.",
             "error": str(exc),
@@ -284,6 +293,18 @@ async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
             "agent_logs": [],
         }
 
+    # Determine which delivery channels to use based on LLM classification.
+    # If delivery_channels is explicitly set, use it. Otherwise default to
+    # both channels (backward-compatible with delivery_only intent).
+    delivery_channels = state.get("delivery_channels", [])
+    if delivery_channels:
+        send_slack = "slack" in delivery_channels
+        send_email = "email" in delivery_channels
+    else:
+        # No explicit preference — enable channels that have a destination
+        send_slack = bool(state.get("extracted_slack_channel"))
+        send_email = bool(state.get("extracted_email"))
+
     voice_state: dict[str, Any] = {
         "messages": [],
         "session_id": state["session_id"],
@@ -294,6 +315,8 @@ async def invoke_voice(state: SupervisorState) -> dict[str, Any]:
         "llm_client_model_fallback_id": state.get("llm_client_model_fallback_id"),
         "user_email": state.get("extracted_email", ""),
         "slack_channel": state.get("extracted_slack_channel", ""),
+        "send_slack": send_slack,
+        "send_email": send_email,
         "analysis_result": state.get("brain_result", {}),
         "slack_message": "",
         "slack_blocks": [],

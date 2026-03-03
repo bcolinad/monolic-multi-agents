@@ -27,6 +27,8 @@ class VoiceState(TypedDict):
         llm_client_model_fallback_id: Optional fallback model ID.
         user_email: User's email for email delivery.
         slack_channel: Target Slack channel.
+        send_slack: Whether Slack delivery is requested (default True).
+        send_email: Whether Email delivery is requested (default True).
         analysis_result: Input from Brain agent (AnalysisResult dict).
         slack_message: Formatted Slack message (plain-text fallback).
         slack_blocks: Slack Block Kit blocks for rich formatting.
@@ -48,6 +50,8 @@ class VoiceState(TypedDict):
     llm_client_model_fallback_id: str | None
     user_email: str
     slack_channel: str
+    send_slack: bool
+    send_email: bool
     analysis_result: dict[str, Any]
     slack_message: str
     slack_blocks: list[dict[str, Any]]

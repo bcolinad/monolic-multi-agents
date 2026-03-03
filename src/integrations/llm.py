@@ -10,6 +10,7 @@ provider, so valid credentials are required.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -408,6 +409,25 @@ def list_available_models(client_type: str | None = None) -> dict[str, list[str]
     return result
 
 
+# ── LLM concurrency limiter ──────────────────────────────────────────────
+
+_llm_semaphore: asyncio.Semaphore | None = None
+
+
+def _get_llm_semaphore() -> asyncio.Semaphore:
+    """Return the global LLM concurrency semaphore (lazy-initialized).
+
+    Limits how many LLM API calls can run simultaneously to prevent
+    provider throttling (e.g. Bedrock ``ThrottlingException``).
+    """
+    global _llm_semaphore
+    if _llm_semaphore is None:
+        settings = get_settings()
+        _llm_semaphore = asyncio.Semaphore(settings.llm_max_concurrency)
+        logger.info("llm_semaphore_initialized", max_concurrency=settings.llm_max_concurrency)
+    return _llm_semaphore
+
+
 # ── Retry / fallback helpers ─────────────────────────────────────────────
 
 _RETRYABLE_PATTERNS: tuple[str, ...] = (
@@ -555,7 +575,8 @@ async def invoke_llm_with_fallback(
             reraise=True,
         )
         async def _invoke(_chain: Runnable[Any, Any] = chain) -> Any:
-            return await _chain.ainvoke(invoke_kwargs)
+            async with _get_llm_semaphore():
+                return await _chain.ainvoke(invoke_kwargs)
 
         try:
             response = await _invoke()

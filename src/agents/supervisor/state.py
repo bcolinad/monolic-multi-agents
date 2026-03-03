@@ -30,6 +30,8 @@ class SupervisorState(TypedDict):
             "clarification_needed").
         extracted_email: Email address extracted from user query (or empty).
         extracted_slack_channel: Slack channel extracted from user query (or empty).
+        delivery_channels: Explicit delivery channels requested by user
+            (e.g. ["slack"], ["email"], ["slack", "email"]).
         clarification_needed: Message explaining what info is missing (or empty).
         brain_result: AnalysisResult dict from Brain agent.
         voice_result: Delivery status dict from Voice agent.
@@ -52,6 +54,7 @@ class SupervisorState(TypedDict):
     intent: str
     extracted_email: str
     extracted_slack_channel: str
+    delivery_channels: list[str]
     clarification_needed: str
     brain_result: dict[str, Any]
     voice_result: dict[str, Any]

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     aws_region: str = "us-east-1"
     aws_endpoint_url: str | None = None
 
+    # ── LLM Concurrency ─────────────────────────────────
+    llm_max_concurrency: int = 5  # Max concurrent LLM API calls (prevents throttling)
+
     # ── Bedrock ──────────────────────────────────────
     bedrock_embedding_model_id: str = "amazon.titan-embed-text-v2:0"
     bedrock_max_tokens: int = 4096
