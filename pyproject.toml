@@ -11,14 +11,14 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     # LangChain ecosystem (modern packages only)
-    "langchain-core>=0.3.0",
-    "langchain-aws>=0.2.0",
-    "langchain-community>=0.3.0",
+    "langchain-core>=1.2.28",
+    "langchain-aws>=1.4.3",
+    "langchain-community>=0.4.1",
     # LangGraph orchestration
-    "langgraph>=0.2.0",
-    "langgraph-checkpoint>=2.0.0",
+    "langgraph>=1.1.6",
+    "langgraph-checkpoint>=4.0.1",
     # LangMem for cross-session memory
-    "langmem>=0.0.14",
+    "langmem>=0.0.30",
     # AWS SDK
     "boto3>=1.35.0",
     # OpenSearch
@@ -30,7 +30,7 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     # Observability
     "structlog>=24.4.0",
-    "langsmith>=0.2.0",
+    "langsmith>=0.7.30",
     # OpenTelemetry
     "opentelemetry-api>=1.27.0",
     "opentelemetry-sdk>=1.27.0",
@@ -59,7 +59,7 @@ dependencies = [
 
 [project.optional-dependencies]
 vertexai = [
-    "langchain-google-genai>=2.0.0",
+    "langchain-google-genai>=4.2.1",
     "google-genai>=1.0.0",
     "google-cloud-aiplatform>=1.130.0",
 ]
