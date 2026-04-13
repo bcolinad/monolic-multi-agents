@@ -46,7 +46,7 @@ dependencies = [
     # Slack SDK (async)
     "slack_sdk>=3.33.0",
     # Async SMTP
-    "aiosmtplib>=3.0.0",
+    "aiosmtplib>=5.1.0",
     # Authentication
     "PyJWT>=2.9.0",
     "bcrypt>=4.2.0",
