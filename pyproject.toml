@@ -22,7 +22,7 @@ dependencies = [
     # AWS SDK
     "boto3>=1.35.0",
     # OpenSearch
-    "opensearch-py>=2.7.0",
+    "opensearch-py>=3.1.0",
     # Redis
     "redis[hiredis]>=5.2.0",
     # Pydantic v2
