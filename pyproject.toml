@@ -20,7 +20,7 @@ dependencies = [
     # LangMem for cross-session memory
     "langmem>=0.0.14",
     # AWS SDK
-    "boto3>=1.35.0",
+    "boto3>=1.42.88",
     # OpenSearch
     "opensearch-py>=2.7.0",
     # Redis
@@ -52,7 +52,7 @@ dependencies = [
     "bcrypt>=4.2.0",
     # Utilities
     "python-ulid>=3.0.0",
-    "moto>=5.1.21",
+    "moto>=5.1.22",
     "google-cloud-aiplatform>=1.71.1",
     "google-cloud-storage>=3.0.0",
 ]
@@ -70,7 +70,7 @@ dev = [
     "pytest-cov>=6.0.0",
     "pytest-xdist>=3.5.0",
     # AWS mocking
-    "moto[dynamodb,s3,secretsmanager]>=5.0.0",
+    "moto[dynamodb,s3,secretsmanager]>=5.1.22",
     # Redis mocking
     "fakeredis[json]>=2.26.0",
     # LLM evaluation
